@@ -78,45 +78,50 @@ function seededShuffle(items: ExpandedPiece[], seed: number) {
 
 function packOrder(ordered: ExpandedPiece[], boardWidth: number, boardHeight: number, kerf: number, splitRule: number): PackedSheet[] {
   const sheets: PackedSheet[] = [];
-  for (const piece of ordered) {
-    let best: { sheetIndex: number; rectIndex: number; width: number; height: number; rotated: boolean; score: number } | undefined;
-    const consider = (sheetIndex: number, rectIndex: number, rect: FreeRect) => {
-      const orientations = [{ w: piece.width, h: piece.height, rotated: false }];
-      if (piece.rotation === "free" && piece.width !== piece.height) orientations.push({ w: piece.height, h: piece.width, rotated: true });
-      for (const orientation of orientations) {
-        if (orientation.w <= rect.w + 0.0001 && orientation.h <= rect.h + 0.0001) {
-          const dw = rect.w - orientation.w;
-          const dh = rect.h - orientation.h;
-          const score = sheetIndex * 1e9 + (rect.w * rect.h - orientation.w * orientation.h) * 100 + Math.min(dw, dh) * 10 + Math.max(dw, dh);
-          if (!best || score < best.score) best = { sheetIndex, rectIndex, width: orientation.w, height: orientation.h, rotated: orientation.rotated, score };
-        }
+  const remaining = [...ordered];
+
+  while (remaining.length > 0) {
+    const sheet: PackedSheet = { placements: [], free: [{ x: 0, y: 0, w: boardWidth, h: boardHeight }], cutCount: 0, cutLength: 0 };
+
+    while (true) {
+      let best: { pieceIndex: number; rectIndex: number; width: number; height: number; rotated: boolean; score: number } | undefined;
+
+      remaining.forEach((piece, pieceIndex) => {
+        sheet.free.forEach((rect, rectIndex) => {
+          const orientations = [{ w: piece.width, h: piece.height, rotated: false }];
+          if (piece.rotation === "free" && piece.width !== piece.height) orientations.push({ w: piece.height, h: piece.width, rotated: true });
+          orientations.forEach((orientation) => {
+            if (orientation.w <= rect.w + 0.0001 && orientation.h <= rect.h + 0.0001) {
+              const dw = rect.w - orientation.w;
+              const dh = rect.h - orientation.h;
+              const score = (rect.w * rect.h - orientation.w * orientation.h) * 100 + Math.min(dw, dh) * 10 + Math.max(dw, dh) + pieceIndex * 0.01;
+              if (!best || score < best.score) best = { pieceIndex, rectIndex, width: orientation.w, height: orientation.h, rotated: orientation.rotated, score };
+            }
+          });
+        });
+      });
+
+      if (!best) break;
+      const piece = remaining.splice(best.pieceIndex, 1)[0];
+      const rect = sheet.free.splice(best.rectIndex, 1)[0];
+      const placedWidth = best.width;
+      const placedHeight = best.height;
+      sheet.placements.push({ ...piece, x: rect.x, y: rect.y, placedWidth, placedHeight, rotated: best.rotated });
+      const rightWidth = rect.w - placedWidth - kerf;
+      const bottomHeight = rect.h - placedHeight - kerf;
+      const preferVertical = splitRule === 0 ? rightWidth > bottomHeight : splitRule === 1 ? rightWidth <= bottomHeight : splitRule === 2;
+
+      if (preferVertical) {
+        if (rightWidth > 0.01) { sheet.free.push({ x: rect.x + placedWidth + kerf, y: rect.y, w: rightWidth, h: rect.h }); sheet.cutCount += 1; sheet.cutLength += rect.h; }
+        if (bottomHeight > 0.01) { sheet.free.push({ x: rect.x, y: rect.y + placedHeight + kerf, w: placedWidth, h: bottomHeight }); sheet.cutCount += 1; sheet.cutLength += placedWidth; }
+      } else {
+        if (bottomHeight > 0.01) { sheet.free.push({ x: rect.x, y: rect.y + placedHeight + kerf, w: rect.w, h: bottomHeight }); sheet.cutCount += 1; sheet.cutLength += rect.w; }
+        if (rightWidth > 0.01) { sheet.free.push({ x: rect.x + placedWidth + kerf, y: rect.y, w: rightWidth, h: placedHeight }); sheet.cutCount += 1; sheet.cutLength += placedHeight; }
       }
-    };
-
-    sheets.forEach((sheet, sheetIndex) => sheet.free.forEach((rect, rectIndex) => consider(sheetIndex, rectIndex, rect)));
-    if (!best) {
-      const sheetIndex = sheets.length;
-      sheets.push({ placements: [], free: [{ x: 0, y: 0, w: boardWidth, h: boardHeight }], cutCount: 0, cutLength: 0 });
-      consider(sheetIndex, 0, sheets[sheetIndex].free[0]);
     }
-    if (!best) continue;
 
-    const sheet = sheets[best.sheetIndex];
-    const rect = sheet.free.splice(best.rectIndex, 1)[0];
-    const placedWidth = best.width;
-    const placedHeight = best.height;
-    sheet.placements.push({ ...piece, x: rect.x, y: rect.y, placedWidth, placedHeight, rotated: best.rotated });
-    const rightWidth = rect.w - placedWidth - kerf;
-    const bottomHeight = rect.h - placedHeight - kerf;
-    const preferVertical = splitRule === 0 ? rightWidth > bottomHeight : splitRule === 1 ? rightWidth <= bottomHeight : splitRule === 2;
-
-    if (preferVertical) {
-      if (rightWidth > 0.01) { sheet.free.push({ x: rect.x + placedWidth + kerf, y: rect.y, w: rightWidth, h: rect.h }); sheet.cutCount += 1; sheet.cutLength += rect.h; }
-      if (bottomHeight > 0.01) { sheet.free.push({ x: rect.x, y: rect.y + placedHeight + kerf, w: placedWidth, h: bottomHeight }); sheet.cutCount += 1; sheet.cutLength += placedWidth; }
-    } else {
-      if (bottomHeight > 0.01) { sheet.free.push({ x: rect.x, y: rect.y + placedHeight + kerf, w: rect.w, h: bottomHeight }); sheet.cutCount += 1; sheet.cutLength += rect.w; }
-      if (rightWidth > 0.01) { sheet.free.push({ x: rect.x + placedWidth + kerf, y: rect.y, w: rightWidth, h: placedHeight }); sheet.cutCount += 1; sheet.cutLength += placedHeight; }
-    }
+    if (sheet.placements.length === 0) break;
+    sheets.push(sheet);
   }
   return sheets;
 }
@@ -379,7 +384,7 @@ export default function Home() {
           </div>
           {error && <p className="error-message" role="alert">{error}</p>}
           <button className="calculate-button" type="button" onClick={calculate}><span>Otimizar plano de corte</span><b>→</b></button>
-          <p className="calculation-note">Prioridade: menos chapas, menor linha de corte e sobras maiores.</p>
+          <p className="calculation-note">O sistema completa cada chapa com todas as peças que couberem antes de abrir a próxima.</p>
         </aside>
 
         <section className="results-panel" id="resultado">
@@ -397,7 +402,7 @@ export default function Home() {
           </div>
           <div className="result-callout"><b>{result.sheets.length === result.lowerBound ? "✓ Ótimo por quantidade" : "Plano otimizado"}</b><span>Área útil por chapa: {fmt((boardWidth - trim * 2) * (boardHeight - trim * 2) / 10000, 2)} m². Sobra total: {fmt(result.unusedArea / 10000, 2)} m².</span></div>
           <div className="plans-list">{result.sheets.map((sheet, index) => <BoardPlan key={index} sheet={sheet} index={index} boardWidth={boardWidth} boardHeight={boardHeight} trim={trim} />)}</div>
-          <details className="method-note"><summary>Critérios e observações do plano</summary><p>O cálculo respeita o refilo, a espessura da serra e a orientação individual de cada peça. Ele testa diferentes ordens e cortes guilhotinados, priorizando menos chapas, menor linha total de corte e sobras retangulares maiores. Os custos são estimativas configuráveis e devem ser conferidos antes do orçamento final.</p></details>
+          <details className="method-note"><summary>Critérios e observações do plano</summary><p>O cálculo respeita o refilo, a espessura da serra e a orientação individual de cada peça. Ele completa a chapa atual com todas as peças restantes que couberem antes de abrir outra, testando diferentes ordens e cortes guilhotinados. Entre planos equivalentes, prioriza menor linha total de corte e sobras retangulares maiores. Os custos são estimativas configuráveis e devem ser conferidos antes do orçamento final.</p></details>
         </section>
       </section>
     </main>
