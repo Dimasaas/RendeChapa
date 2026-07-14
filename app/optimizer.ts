@@ -12,6 +12,30 @@ export type PieceRow = {
 
 export type FreeRect = { x: number; y: number; w: number; h: number };
 
+export type CutLine = {
+  order: number;
+  kind: "trim" | "production";
+  axis: "vertical" | "horizontal";
+  stage: 0 | 1 | 2;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  length: number;
+  finishedAt: number;
+  bladeCenter: number;
+  kerf: number;
+  kerfSide: "negative" | "positive";
+  kerfBand: { x: number; y: number; w: number; h: number };
+  parentRect: FreeRect;
+  regionId: string;
+  dependsOn: number | null;
+  referenceEdge: "left" | "top";
+  localFinishedOffset: number;
+  localBladeOffset: number;
+  releasedPieceCodes: string[];
+};
+
 export type Placement = PieceRow & {
   instance: number;
   code: string;
@@ -25,6 +49,9 @@ export type Placement = PieceRow & {
 export type PackedSheet = {
   placements: Placement[];
   free: FreeRect[];
+  usableBounds: FreeRect;
+  cuts: CutLine[];
+  alreadyFreePieceCodes: string[];
   cutCount: number;
   cutLength: number;
 };
@@ -40,6 +67,14 @@ export type OptimizationResult = {
   unusedArea: number;
   totalCutCount: number;
   totalCutLength: number;
+  board: { width: number; height: number; kerf: number; trim: number };
+  coordinateSystem: {
+    origin: "top-left";
+    xDirection: "right";
+    yDirection: "down";
+    unit: "cm";
+    precision: 0.01;
+  };
   solver: {
     method: string;
     exploredStates: number;
@@ -50,8 +85,23 @@ export type OptimizationResult = {
 
 type IRect = { x: number; y: number; w: number; h: number; path: string };
 type IPiece = PieceRow & { uid: string; instance: number; code: string; w: number; h: number };
-type IPlacement = IPiece & { x: number; y: number; pw: number; ph: number; rotated: boolean };
-type CutOperation = { axis: "vertical" | "horizontal"; length: number; path: string };
+type IPlacement = IPiece & { x: number; y: number; pw: number; ph: number; rotated: boolean; sourcePath: string; releaseCutIndex?: number };
+type CutOperation = {
+  axis: "vertical" | "horizontal";
+  stage: 1 | 2;
+  length: number;
+  path: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  finishedAt: number;
+  bladeCenter: number;
+  kerf: number;
+  kerfSide: "negative" | "positive";
+  kerfBand: { x: number; y: number; w: number; h: number };
+  parentRect: IRect;
+};
 type ISheet = { placements: IPlacement[]; free: IRect[]; cuts: CutOperation[]; usedArea: number };
 type SearchState = { sheets: ISheet[]; remaining: IPiece[]; remainingArea: number };
 type Corner = "tl" | "tr" | "bl" | "br";
@@ -65,6 +115,7 @@ type Candidate = {
   rotated: boolean;
   px: number;
   py: number;
+  rectPath: string;
   children: IRect[];
   cuts: CutOperation[];
   waste: number;
@@ -129,44 +180,89 @@ function splitLeaf(rect: IRect, pw: number, ph: number, kerf: number, corner: Co
   const py = corner.startsWith("b") ? rect.y + rect.h - ph : rect.y;
   const children: IRect[] = [];
   const cuts: CutOperation[] = [];
-  const add = (x: number, y: number, w: number, h: number, suffix: string) => {
-    if (w > 0 && h > 0) children.push({ x, y, w, h, path: `${rect.path}.${suffix}` });
+  const right = corner.endsWith("r");
+  const bottom = corner.startsWith("b");
+  const visibleKerfX = Math.min(kerf, Math.max(0, gapX));
+  const visibleKerfY = Math.min(kerf, Math.max(0, gapY));
+  const verticalEdge = right ? px : px + pw;
+  const horizontalEdge = bottom ? py : py + ph;
+  const verticalBandX = right ? verticalEdge - visibleKerfX : verticalEdge;
+  const horizontalBandY = bottom ? horizontalEdge - visibleKerfY : horizontalEdge;
+  const verticalSide = right ? "negative" as const : "positive" as const;
+  const horizontalSide = bottom ? "negative" as const : "positive" as const;
+  const addVerticalCut = (y: number, length: number, stage: 1 | 2, path: string, parentRect: IRect) => cuts.push({
+    axis: "vertical",
+    stage,
+    length,
+    path,
+    x1: verticalEdge,
+    y1: y,
+    x2: verticalEdge,
+    y2: y + length,
+    finishedAt: verticalEdge,
+    bladeCenter: verticalEdge + (verticalSide === "positive" ? kerf / 2 : -kerf / 2),
+    kerf,
+    kerfSide: verticalSide,
+    kerfBand: { x: verticalBandX, y, w: visibleKerfX, h: length },
+    parentRect,
+  });
+  const addHorizontalCut = (x: number, length: number, stage: 1 | 2, path: string, parentRect: IRect) => cuts.push({
+    axis: "horizontal",
+    stage,
+    length,
+    path,
+    x1: x,
+    y1: horizontalEdge,
+    x2: x + length,
+    y2: horizontalEdge,
+    finishedAt: horizontalEdge,
+    bladeCenter: horizontalEdge + (horizontalSide === "positive" ? kerf / 2 : -kerf / 2),
+    kerf,
+    kerfSide: horizontalSide,
+    kerfBand: { x, y: horizontalBandY, w: length, h: visibleKerfY },
+    parentRect,
+  });
+  const add = (x: number, y: number, w: number, h: number, suffix: string, basePath = rect.path) => {
+    if (w > 0 && h > 0) children.push({ x, y, w, h, path: `${basePath}.${suffix}` });
   };
 
   if (firstCut === "vertical") {
-    if (gapX > 0) cuts.push({ axis: "vertical", length: rect.h, path: rect.path });
-    if (gapY > 0) cuts.push({ axis: "horizontal", length: pw, path: `${rect.path}.piece-strip` });
+    if (gapX > 0) addVerticalCut(rect.y, rect.h, 1, rect.path, rect);
+    const stripPath = gapX > 0 ? `${rect.path}.piece-strip` : rect.path;
+    if (gapY > 0) addHorizontalCut(px, pw, 2, stripPath, { x: px, y: rect.y, w: pw, h: rect.h, path: stripPath });
     if (corner === "tl") {
       add(rect.x + pw + kerf, rect.y, remW, rect.h, "right");
-      add(rect.x, rect.y + ph + kerf, pw, remH, "bottom");
+      add(rect.x, rect.y + ph + kerf, pw, remH, "bottom", stripPath);
     } else if (corner === "tr") {
       add(rect.x, rect.y, remW, rect.h, "left");
-      add(px, rect.y + ph + kerf, pw, remH, "bottom");
+      add(px, rect.y + ph + kerf, pw, remH, "bottom", stripPath);
     } else if (corner === "bl") {
       add(rect.x + pw + kerf, rect.y, remW, rect.h, "right");
-      add(rect.x, rect.y, pw, remH, "top");
+      add(rect.x, rect.y, pw, remH, "top", stripPath);
     } else {
       add(rect.x, rect.y, remW, rect.h, "left");
-      add(px, rect.y, pw, remH, "top");
+      add(px, rect.y, pw, remH, "top", stripPath);
     }
   } else {
-    if (gapY > 0) cuts.push({ axis: "horizontal", length: rect.w, path: rect.path });
-    if (gapX > 0) cuts.push({ axis: "vertical", length: ph, path: `${rect.path}.piece-strip` });
+    if (gapY > 0) addHorizontalCut(rect.x, rect.w, 1, rect.path, rect);
+    const stripPath = gapY > 0 ? `${rect.path}.piece-strip` : rect.path;
+    if (gapX > 0) addVerticalCut(py, ph, 2, stripPath, { x: rect.x, y: py, w: rect.w, h: ph, path: stripPath });
     if (corner === "tl") {
       add(rect.x, rect.y + ph + kerf, rect.w, remH, "bottom");
-      add(rect.x + pw + kerf, rect.y, remW, ph, "right");
+      add(rect.x + pw + kerf, rect.y, remW, ph, "right", stripPath);
     } else if (corner === "tr") {
       add(rect.x, rect.y + ph + kerf, rect.w, remH, "bottom");
-      add(rect.x, rect.y, remW, ph, "left");
+      add(rect.x, rect.y, remW, ph, "left", stripPath);
     } else if (corner === "bl") {
       add(rect.x, rect.y, rect.w, remH, "top");
-      add(rect.x + pw + kerf, py, remW, ph, "right");
+      add(rect.x + pw + kerf, py, remW, ph, "right", stripPath);
     } else {
       add(rect.x, rect.y, rect.w, remH, "top");
-      add(rect.x, py, remW, ph, "left");
+      add(rect.x, py, remW, ph, "left", stripPath);
     }
   }
 
+  cuts.forEach((cut, index) => { cut.stage = (index + 1) as 1 | 2; });
   return { px, py, children, cuts };
 }
 
@@ -202,6 +298,7 @@ function enumerateCandidates(state: SearchState, kerf: number, limit: number) {
               rotated: orientation.rotated,
               px: split.px,
               py: split.py,
+              rectPath: rect.path,
               children: split.children,
               cuts: split.cuts,
               waste: rectArea(rect) - orientation.w * orientation.h,
@@ -253,8 +350,20 @@ function applyCandidate(state: SearchState, candidate: Candidate): SearchState {
   const sheetIndex = state.sheets.length - 1;
   const sheet = state.sheets[sheetIndex];
   const piece = state.remaining[candidate.pieceIndex];
+  const releaseCutIndex = candidate.cuts.length > 0
+    ? sheet.cuts.length + candidate.cuts.length - 1
+    : [...sheet.cuts].map((cut, index) => ({ cut, index })).reverse().find(({ cut }) => candidate.rectPath.startsWith(`${cut.path}.`))?.index;
   const nextSheet: ISheet = {
-    placements: [...sheet.placements, { ...piece, x: candidate.px, y: candidate.py, pw: candidate.pw, ph: candidate.ph, rotated: candidate.rotated }],
+    placements: [...sheet.placements, {
+      ...piece,
+      x: candidate.px,
+      y: candidate.py,
+      pw: candidate.pw,
+      ph: candidate.ph,
+      rotated: candidate.rotated,
+      sourcePath: candidate.rectPath,
+      releaseCutIndex,
+    }],
     free: [...sheet.free.filter((_, index) => index !== candidate.rectIndex), ...candidate.children],
     cuts: [...sheet.cuts, ...candidate.cuts],
     usedArea: sheet.usedArea + areaOf(piece),
@@ -440,7 +549,115 @@ function solveBeam(pieces: IPiece[], width: number, height: number, kerf: number
   return { state: finals[0], exploredStates };
 }
 
-function convertSheet(sheet: ISheet): PackedSheet {
+function createTrimCuts(boardWidth: number, boardHeight: number, trim: number, kerf: number): CutLine[] {
+  if (trim <= 0) return [];
+  const visibleKerf = Math.min(kerf, trim);
+  const usableWidth = Math.max(0, boardWidth - trim * 2);
+  const fullSheet = { x: 0, y: 0, w: boardWidth, h: boardHeight };
+  const afterLeftTrim = { x: trim, y: 0, w: boardWidth - trim, h: boardHeight };
+  const afterVerticalTrims = { x: trim, y: 0, w: usableWidth, h: boardHeight };
+  const afterTopTrim = { x: trim, y: trim, w: usableWidth, h: boardHeight - trim };
+  return [
+    {
+      order: 1, kind: "trim", axis: "vertical", stage: 0,
+      x1: trim, y1: 0, x2: trim, y2: boardHeight, length: boardHeight,
+      finishedAt: trim, bladeCenter: trim - kerf / 2, kerf, kerfSide: "negative",
+      kerfBand: { x: Math.max(0, trim - visibleKerf), y: 0, w: visibleKerf, h: boardHeight }, parentRect: fullSheet,
+      regionId: "CHAPA", dependsOn: null, referenceEdge: "left",
+      localFinishedOffset: trim, localBladeOffset: trim - kerf / 2, releasedPieceCodes: [],
+    },
+    {
+      order: 2, kind: "trim", axis: "vertical", stage: 0,
+      x1: boardWidth - trim, y1: 0, x2: boardWidth - trim, y2: boardHeight, length: boardHeight,
+      finishedAt: boardWidth - trim, bladeCenter: boardWidth - trim + kerf / 2, kerf, kerfSide: "positive",
+      kerfBand: { x: boardWidth - trim, y: 0, w: visibleKerf, h: boardHeight }, parentRect: afterLeftTrim,
+      regionId: "T01", dependsOn: 1, referenceEdge: "left",
+      localFinishedOffset: boardWidth - trim * 2, localBladeOffset: boardWidth - trim * 2 + kerf / 2, releasedPieceCodes: [],
+    },
+    {
+      order: 3, kind: "trim", axis: "horizontal", stage: 0,
+      x1: trim, y1: trim, x2: boardWidth - trim, y2: trim, length: usableWidth,
+      finishedAt: trim, bladeCenter: trim - kerf / 2, kerf, kerfSide: "negative",
+      kerfBand: { x: trim, y: Math.max(0, trim - visibleKerf), w: usableWidth, h: visibleKerf }, parentRect: afterVerticalTrims,
+      regionId: "T02", dependsOn: 2, referenceEdge: "top",
+      localFinishedOffset: trim, localBladeOffset: trim - kerf / 2, releasedPieceCodes: [],
+    },
+    {
+      order: 4, kind: "trim", axis: "horizontal", stage: 0,
+      x1: trim, y1: boardHeight - trim, x2: boardWidth - trim, y2: boardHeight - trim, length: usableWidth,
+      finishedAt: boardHeight - trim, bladeCenter: boardHeight - trim + kerf / 2, kerf, kerfSide: "positive",
+      kerfBand: { x: trim, y: boardHeight - trim, w: usableWidth, h: visibleKerf }, parentRect: afterTopTrim,
+      regionId: "T03", dependsOn: 3, referenceEdge: "top",
+      localFinishedOffset: boardHeight - trim * 2, localBladeOffset: boardHeight - trim * 2 + kerf / 2, releasedPieceCodes: [],
+    },
+  ];
+}
+
+function convertSheet(sheet: ISheet, boardWidth: number, boardHeight: number, trim: number, kerf: number): PackedSheet {
+  let trimCuts = createTrimCuts(boardWidth, boardHeight, trim, kerf);
+  const rootPieceCodes = sheet.placements.filter((placement) => placement.releaseCutIndex === undefined).map((placement) => placement.code);
+  if (trimCuts.length && rootPieceCodes.length) {
+    trimCuts = trimCuts.map((cut, index) => index === trimCuts.length - 1 ? { ...cut, releasedPieceCodes: rootPieceCodes } : cut);
+  }
+  const releasedByCut = new Map<number, string[]>();
+  sheet.placements.forEach((placement) => {
+    if (placement.releaseCutIndex === undefined) return;
+    const codes = releasedByCut.get(placement.releaseCutIndex) ?? [];
+    codes.push(placement.code);
+    releasedByCut.set(placement.releaseCutIndex, codes);
+  });
+  const regionIds = new Map<string, string>();
+  let regionCounter = 0;
+  const regionIdFor = (path: string) => {
+    if (/^sheet-\d+$/.test(path)) return "ÁREA ÚTIL";
+    if (!regionIds.has(path)) {
+      regionCounter += 1;
+      regionIds.set(path, `P${String(regionCounter).padStart(2, "0")}`);
+    }
+    return regionIds.get(path)!;
+  };
+  const productionCuts: CutLine[] = sheet.cuts.map((cut, index) => {
+    const dependencyIndex = sheet.cuts.slice(0, index).map((previous, previousIndex) => ({ previous, previousIndex })).reverse()
+      .find(({ previous }) => cut.path.startsWith(`${previous.path}.`))?.previousIndex;
+    const parentRect = {
+      x: fromUnit(cut.parentRect.x) + trim,
+      y: fromUnit(cut.parentRect.y) + trim,
+      w: fromUnit(cut.parentRect.w),
+      h: fromUnit(cut.parentRect.h),
+    };
+    const parentStart = cut.axis === "vertical" ? parentRect.x : parentRect.y;
+    const finishedAt = fromUnit(cut.finishedAt) + trim;
+    const bladeCenter = fromUnit(cut.bladeCenter) + trim;
+    return {
+      order: trimCuts.length + index + 1,
+      kind: "production" as const,
+      axis: cut.axis,
+      stage: cut.stage,
+      x1: fromUnit(cut.x1) + trim,
+      y1: fromUnit(cut.y1) + trim,
+      x2: fromUnit(cut.x2) + trim,
+      y2: fromUnit(cut.y2) + trim,
+      length: fromUnit(cut.length),
+      finishedAt,
+      bladeCenter,
+      kerf: fromUnit(cut.kerf),
+      kerfSide: cut.kerfSide,
+      kerfBand: {
+        x: fromUnit(cut.kerfBand.x) + trim,
+        y: fromUnit(cut.kerfBand.y) + trim,
+        w: fromUnit(cut.kerfBand.w),
+        h: fromUnit(cut.kerfBand.h),
+      },
+      parentRect,
+      regionId: regionIdFor(cut.path),
+      dependsOn: dependencyIndex === undefined ? (trimCuts.at(-1)?.order ?? null) : trimCuts.length + dependencyIndex + 1,
+      referenceEdge: cut.axis === "vertical" ? "left" as const : "top" as const,
+      localFinishedOffset: finishedAt - parentStart,
+      localBladeOffset: bladeCenter - parentStart,
+      releasedPieceCodes: releasedByCut.get(index) ?? [],
+    };
+  });
+  const cuts = [...trimCuts, ...productionCuts];
   return {
     placements: sheet.placements.map((placement) => ({
       id: placement.id,
@@ -452,22 +669,32 @@ function convertSheet(sheet: ISheet): PackedSheet {
       rotation: placement.rotation,
       instance: placement.instance,
       code: placement.code,
-      x: fromUnit(placement.x),
-      y: fromUnit(placement.y),
+      x: fromUnit(placement.x) + trim,
+      y: fromUnit(placement.y) + trim,
       placedWidth: fromUnit(placement.pw),
       placedHeight: fromUnit(placement.ph),
       rotated: placement.rotated,
     })),
-    free: sheet.free.map((rect) => ({ x: fromUnit(rect.x), y: fromUnit(rect.y), w: fromUnit(rect.w), h: fromUnit(rect.h) })),
-    cutCount: sheet.cuts.length,
-    cutLength: fromUnit(sheet.cuts.reduce((sum, cut) => sum + cut.length, 0)),
+    free: sheet.free.map((rect) => ({ x: fromUnit(rect.x) + trim, y: fromUnit(rect.y) + trim, w: fromUnit(rect.w), h: fromUnit(rect.h) })),
+    usableBounds: { x: trim, y: trim, w: Math.max(0, boardWidth - trim * 2), h: Math.max(0, boardHeight - trim * 2) },
+    cuts,
+    alreadyFreePieceCodes: trimCuts.length ? [] : rootPieceCodes,
+    cutCount: cuts.length,
+    cutLength: cuts.reduce((sum, cut) => sum + cut.length, 0),
   };
 }
 
 export function optimize(rows: PieceRow[], boardWidth: number, boardHeight: number, kerf: number, trim: number): OptimizationResult {
-  const usableWidth = Math.max(0, toUnit(boardWidth - trim * 2));
-  const usableHeight = Math.max(0, toUnit(boardHeight - trim * 2));
+  const boardWidthUnit = toUnit(boardWidth);
+  const boardHeightUnit = toUnit(boardHeight);
+  const trimUnit = toUnit(trim);
   const kerfUnit = toUnit(kerf);
+  const normalizedBoardWidth = fromUnit(boardWidthUnit);
+  const normalizedBoardHeight = fromUnit(boardHeightUnit);
+  const normalizedTrim = fromUnit(trimUnit);
+  const normalizedKerf = fromUnit(kerfUnit);
+  const usableWidth = Math.max(0, boardWidthUnit - trimUnit * 2);
+  const usableHeight = Math.max(0, boardHeightUnit - trimUnit * 2);
   const pieces = expandPieces(rows);
   const totalArea = pieces.reduce((sum, piece) => sum + areaOf(piece), 0);
   const areaBound = usableWidth * usableHeight > 0 ? Math.ceil(totalArea / (usableWidth * usableHeight)) : 0;
@@ -475,14 +702,12 @@ export function optimize(rows: PieceRow[], boardWidth: number, boardHeight: numb
   const lowerBound = Math.max(areaBound, incompatibilityBound);
   const solved = pieces.length && usableWidth > 0 && usableHeight > 0 ? solveBeam(pieces, usableWidth, usableHeight, kerfUnit) : { state: undefined, exploredStates: 0 };
   const valid = Boolean(solved.state && validateState(solved.state, pieces, usableWidth, usableHeight, kerfUnit));
-  const sheets = valid && solved.state ? solved.state.sheets.map(convertSheet) : [];
-  const sheetArea = boardWidth * boardHeight;
+  const sheets = valid && solved.state ? solved.state.sheets.map((sheet) => convertSheet(sheet, normalizedBoardWidth, normalizedBoardHeight, normalizedTrim, normalizedKerf)) : [];
+  const sheetArea = normalizedBoardWidth * normalizedBoardHeight;
   const usableSheetArea = fromUnit(usableWidth) * fromUnit(usableHeight);
   const totalAreaCm = totalArea / (SCALE * SCALE);
-  const trimCutCount = trim > 0 ? sheets.length * 4 : 0;
-  const trimCutLength = trim > 0 ? sheets.length * Math.max(0, 2 * (boardWidth + boardHeight) - 4 * trim) : 0;
-  const totalCutCount = sheets.reduce((sum, sheet) => sum + sheet.cutCount, 0) + trimCutCount;
-  const totalCutLength = sheets.reduce((sum, sheet) => sum + sheet.cutLength, 0) + trimCutLength;
+  const totalCutCount = sheets.reduce((sum, sheet) => sum + sheet.cutCount, 0);
+  const totalCutLength = sheets.reduce((sum, sheet) => sum + sheet.cutLength, 0);
   return {
     sheets,
     totalPieces: pieces.length,
@@ -494,6 +719,8 @@ export function optimize(rows: PieceRow[], boardWidth: number, boardHeight: numb
     unusedArea: Math.max(0, sheetArea * sheets.length - totalAreaCm),
     totalCutCount,
     totalCutLength,
+    board: { width: normalizedBoardWidth, height: normalizedBoardHeight, kerf: normalizedKerf, trim: normalizedTrim },
+    coordinateSystem: { origin: "top-left", xDirection: "right", yDirection: "down", unit: "cm", precision: 0.01 },
     solver: {
       method: "Beam search guilhotinado multi-heurística",
       exploredStates: solved.exploredStates,
