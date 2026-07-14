@@ -118,11 +118,20 @@ button { cursor: pointer; }
 .summary-card.cost strong { color: #a45e18; font-size: 22px; }
 .summary-card strong { margin-top: 8px; font-size: 28px; letter-spacing: -.04em; }
 .summary-card small { margin-top: auto; color: #79817d; font-size: 10px; }
-.progress { height: 4px; background: #e4e8e5; border-radius: 4px; margin-top: auto; overflow: hidden; }
+.progress { position: relative; height: 4px; background: #e4e8e5; border-radius: 4px; margin-top: auto; }
 .progress i { display: block; height: 100%; background: var(--orange); }
+.progress b { position: absolute; top: -3px; width: 2px; height: 10px; transform: translateX(-1px); border-radius: 2px; background: var(--ink); }
+.utilization-card.target-warning strong { color: #a45e18; }
+.utilization-card.target-reached strong { color: var(--forest); }
+.target-caption { margin-top: 7px !important; }
 .result-callout { margin-top: 12px; padding: 11px 14px; display: flex; gap: 12px; align-items: center; background: #eaf2ed; border-left: 3px solid var(--forest); font-size: 11px; }
 .result-callout b { color: var(--forest); white-space: nowrap; }
 .result-callout span { color: #5d6862; }
+.utilization-callout { align-items: flex-start; }
+.result-callout.target-miss { background: #fff4e5; border-left-color: #d7892f; }
+.result-callout.target-miss b { color: #985710; }
+.solver-callout { margin-top: 6px; background: #eef0ee; border-left-color: #7f8984; }
+.solver-callout b { color: #4e5953; }
 
 .plans-list { display: grid; gap: 18px; margin-top: 18px; }
 .plan-card { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 18px; break-inside: avoid; }
@@ -131,6 +140,8 @@ button { cursor: pointer; }
 .plan-card h3 { margin: 4px 0 0; font-size: 16px; }
 .sheet-metrics { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
 .sheet-metrics span { color: #67706b; font-size: 9px; border: 1px solid #d9dedb; padding: 5px 7px; border-radius: 3px; }
+.sheet-metrics span.target-hit { color: #246b4d; border-color: #9fc9b3; background: #edf8f2; font-weight: 800; }
+.sheet-metrics span.target-miss { color: #9a5b16; border-color: #e5c38f; background: #fff8ed; font-weight: 800; }
 .board-frame { position: relative; padding-top: 18px; padding-left: 24px; }
 .board-top-dimension { position: absolute; left: 24px; right: 0; top: 0; color: #737c77; font-size: 9px; text-align: center; }
 .board-side-dimension { position: absolute; left: 0; top: 18px; bottom: 0; color: #737c77; font-size: 9px; writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; }

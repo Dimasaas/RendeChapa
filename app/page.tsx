@@ -11,6 +11,7 @@ type ProjectSnapshot = {
   boardHeight: number;
   kerf: number;
   trim: number;
+  utilizationTarget: number;
   sheetPrice: number;
   cutPrice: number;
   rows: PieceRow[];
@@ -62,17 +63,19 @@ function downloadText(filename: string, content: string) {
   URL.revokeObjectURL(url);
 }
 
-function BoardPlan({ sheet, index, boardWidth, boardHeight, trim }: { sheet: PackedSheet; index: number; boardWidth: number; boardHeight: number; trim: number }) {
+function BoardPlan({ sheet, index, boardWidth, boardHeight, trim, utilizationTarget }: { sheet: PackedSheet; index: number; boardWidth: number; boardHeight: number; trim: number; utilizationTarget: number }) {
   const breakdown = useMemo(() => {
     const map = new Map<string, number>();
     sheet.placements.forEach((piece) => map.set(piece.name, (map.get(piece.name) ?? 0) + 1));
     return Array.from(map.entries());
   }, [sheet]);
+  const usedArea = sheet.placements.reduce((sum, piece) => sum + piece.width * piece.height, 0);
+  const sheetUtilization = boardWidth * boardHeight > 0 ? usedArea / (boardWidth * boardHeight) * 100 : 0;
   return (
     <article className="plan-card">
       <div className="plan-card-head">
         <div><span className="eyebrow">PLANO {String(index + 1).padStart(2, "0")}</span><h3>Chapa {index + 1}</h3></div>
-        <div className="sheet-metrics"><span>{sheet.placements.length} peças</span><span>{sheet.cutCount + (trim > 0 ? 4 : 0)} cortes</span><span>{fmt((sheet.cutLength + (trim > 0 ? Math.max(0, 2 * (boardWidth + boardHeight) - 4 * trim) : 0)) / 100, 2)} m lineares</span></div>
+        <div className="sheet-metrics"><span className={sheetUtilization >= utilizationTarget ? "target-hit" : "target-miss"}>{fmt(sheetUtilization)}% ocupada</span><span>{sheet.placements.length} peças</span><span>{sheet.cutCount + (trim > 0 ? 4 : 0)} cortes</span><span>{fmt((sheet.cutLength + (trim > 0 ? Math.max(0, 2 * (boardWidth + boardHeight) - 4 * trim) : 0)) / 100, 2)} m lineares</span></div>
       </div>
       <div className="board-frame">
         <div className="board-top-dimension">{fmt(boardWidth)} cm</div>
@@ -104,6 +107,7 @@ export default function Home() {
   const [boardHeight, setBoardHeight] = useState(185);
   const [kerf, setKerf] = useState(0.3);
   const [trim, setTrim] = useState(0);
+  const [utilizationTarget, setUtilizationTarget] = useState(80);
   const [sheetPrice, setSheetPrice] = useState(240);
   const [cutPrice, setCutPrice] = useState(2.5);
   const [rows, setRows] = useState<PieceRow[]>(DEFAULT_PIECES);
@@ -139,12 +143,18 @@ export default function Home() {
   const materialCost = (result?.sheets.length ?? 0) * Math.max(0, sheetPrice);
   const cuttingCost = (result?.totalCutLength ?? 0) / 100 * Math.max(0, cutPrice);
   const estimatedCost = materialCost + cuttingCost;
+  const normalizedTarget = Math.min(100, Math.max(1, utilizationTarget || 80));
+  const targetReached = Boolean(result && result.efficiency >= normalizedTarget);
+  const minimumAdditionalArea = result ? Math.max(0, result.sheetArea * result.sheets.length * normalizedTarget / 100 - result.totalArea) : 0;
+  const targetBoardHeight = result && result.sheets.length > 0 && boardWidth > 0
+    ? Math.floor(result.totalArea / (result.sheets.length * boardWidth * (normalizedTarget / 100)) * 10) / 10
+    : 0;
 
   const flash = (message: string) => {
     setNotice(message);
     window.setTimeout(() => setNotice(""), 2600);
   };
-  const snapshot = (): ProjectSnapshot => ({ projectName, clientName, material, boardWidth, boardHeight, kerf, trim, sheetPrice, cutPrice, rows });
+  const snapshot = (): ProjectSnapshot => ({ projectName, clientName, material, boardWidth, boardHeight, kerf, trim, utilizationTarget, sheetPrice, cutPrice, rows });
   const updateRow = (id: number, field: keyof PieceRow, value: string | number) => setRows((current) => current.map((row) => row.id === id ? { ...row, [field]: value } : row));
   const addRow = () => {
     const id = Math.max(0, ...rows.map((row) => row.id)) + 1;
@@ -175,6 +185,7 @@ export default function Home() {
     if (!nextResult.solver.valid) { setError("O projeto salvo contém uma combinação que não pôde ser validada. Confira medidas, refilo e rotação."); return; }
     setProjectName(data.projectName); setClientName(data.clientName); setMaterial(data.material);
     setBoardWidth(data.boardWidth); setBoardHeight(data.boardHeight); setKerf(data.kerf); setTrim(data.trim ?? 0);
+    setUtilizationTarget(data.utilizationTarget ?? 80);
     setSheetPrice(data.sheetPrice ?? 0); setCutPrice(data.cutPrice ?? 0);
     setRows(normalizedRows);
     setResult(nextResult);
@@ -269,6 +280,7 @@ export default function Home() {
           <div className="field-group machine-grid">
             <div><label htmlFor="kerf">Espessura da serra</label><div className="unit-input"><input id="kerf" type="number" min="0" step="0.1" value={kerf} onChange={(event) => setKerf(Number(event.target.value))} /><em>cm</em></div></div>
             <div><label htmlFor="trim">Refilo por borda</label><div className="unit-input"><input id="trim" type="number" min="0" step="0.1" value={trim} onChange={(event) => setTrim(Number(event.target.value))} /><em>cm</em></div></div>
+            <div><label htmlFor="utilization-target">Meta de aproveitamento</label><div className="unit-input"><input id="utilization-target" type="number" min="1" max="100" step="1" value={utilizationTarget} onChange={(event) => setUtilizationTarget(Number(event.target.value))} /><em>%</em></div></div>
             <div><label htmlFor="sheet-price">Preço da chapa</label><div className="unit-input"><em>R$</em><input id="sheet-price" type="number" min="0" step="1" value={sheetPrice} onChange={(event) => setSheetPrice(Number(event.target.value))} /></div></div>
             <div><label htmlFor="cut-price">Corte por metro</label><div className="unit-input"><em>R$</em><input id="cut-price" type="number" min="0" step="0.1" value={cutPrice} onChange={(event) => setCutPrice(Number(event.target.value))} /></div></div>
           </div>
@@ -313,13 +325,14 @@ export default function Home() {
               <div className="summary-grid pro-summary">
                 <div className="summary-card primary"><span>Chapas necessárias</span><strong>{result.sheets.length}</strong><small>{fmt(boardWidth)} × {fmt(boardHeight)} cm · {material}</small></div>
                 <div className="summary-card"><span>Total de peças</span><strong>{result.totalPieces}</strong><small>plano validado · todas posicionadas</small></div>
-                <div className="summary-card"><span>Aproveitamento</span><strong>{fmt(result.efficiency)}%</strong><div className="progress"><i style={{ width: `${Math.min(100, result.efficiency)}%` }} /></div></div>
+                <div className={`summary-card utilization-card ${targetReached ? "target-reached" : "target-warning"}`}><span>Aproveitamento do lote</span><strong>{fmt(result.efficiency)}%</strong><div className="progress"><i style={{ width: `${Math.min(100, result.efficiency)}%` }} /><b title={`Meta: ${fmt(normalizedTarget)}%`} style={{ left: `${normalizedTarget}%` }} /></div><small className="target-caption">Meta: {fmt(normalizedTarget)}%{result.solver.optimalSheetCount && !targetReached ? ` · teto: ${fmt(result.efficiency)}%` : ""}</small></div>
                 <div className="summary-card"><span>Operação de corte</span><strong>{result.totalCutCount}</strong><small>{fmt(result.totalCutLength / 100, 2)} metros lineares</small></div>
                 <div className="summary-card cost"><span>Custo estimado</span><strong>{money(estimatedCost)}</strong><small>{money(materialCost)} material + {money(cuttingCost)} corte</small></div>
               </div>
-              <div className="result-callout"><b>{result.solver.optimalSheetCount ? "✓ Ótimo por quantidade" : "Plano otimizado"}</b><span>{result.solver.method} · {fmt(result.solver.exploredStates, 0)} alternativas avaliadas. Limite comprovado: {result.lowerBound} {result.lowerBound === 1 ? "chapa" : "chapas"}.<br />Área útil por chapa: {fmt((boardWidth - trim * 2) * (boardHeight - trim * 2) / 10000, 2)} m². Sobra total: {fmt(result.unusedArea / 10000, 2)} m².</span></div>
-              <div className="plans-list">{result.sheets.map((sheet, index) => <BoardPlan key={index} sheet={sheet} index={index} boardWidth={boardWidth} boardHeight={boardHeight} trim={trim} />)}</div>
-              <details className="method-note"><summary>Critérios e observações do plano</summary><p>A busca em feixe multi-heurística testa cada orientação permitida, os dois sentidos do primeiro corte e os quatro cantos de cada sobra retangular. A prioridade é: menos chapas, maior preenchimento das primeiras chapas, menos operações, menor linha de corte, sobras maiores e menos fragmentação. A espessura da serra é descontada somente onde existe corte; o refilo e a trava de rotação também são respeitados. Antes de exibir o plano, uma validação independente confere quantidades, limites, dimensões, rotações e sobreposições. Os custos são estimativas configuráveis e devem ser conferidos antes do orçamento final.</p></details>
+              <div className={`result-callout utilization-callout ${targetReached ? "target-reached" : "target-miss"}`}><b>{targetReached ? `✓ Meta de ${fmt(normalizedTarget)}% atingida` : `Meta de ${fmt(normalizedTarget)}% não atingível com este lote`}</b><span>{targetReached ? `As peças ocupam ${fmt(result.efficiency)}% das chapas compradas.` : result.solver.optimalSheetCount ? <>O plano já usa o mínimo comprovado de {result.sheets.length} chapas; portanto, {fmt(result.efficiency)}% é o máximo possível somente com estas peças. Para alcançar {fmt(normalizedTarget)}% sem abrir outra chapa, faltam pelo menos {fmt(minimumAdditionalArea / 10000, 2)} m² de peças compatíveis que caibam nas sobras.{targetBoardHeight > 0 && targetBoardHeight < boardHeight && <><br />Referência por área: mantendo {fmt(boardWidth)} cm de comprimento, chapas de até {fmt(targetBoardHeight)} cm de largura atingiriam a meta; confirme a medida no estoque e recalcule o encaixe.</>}</> : `A ocupação atual é ${fmt(result.efficiency)}%. Reduzir a quantidade de chapas ou combinar este trabalho com outro lote pode elevar a taxa.`}</span></div>
+              <div className="result-callout solver-callout"><b>{result.solver.optimalSheetCount ? "✓ Ótimo por quantidade" : "Plano otimizado"}</b><span>{result.solver.method} · {fmt(result.solver.exploredStates, 0)} alternativas avaliadas. Limite comprovado: {result.lowerBound} {result.lowerBound === 1 ? "chapa" : "chapas"}.<br />Área útil por chapa: {fmt((boardWidth - trim * 2) * (boardHeight - trim * 2) / 10000, 2)} m². Sobra total: {fmt(result.unusedArea / 10000, 2)} m².</span></div>
+              <div className="plans-list">{result.sheets.map((sheet, index) => <BoardPlan key={index} sheet={sheet} index={index} boardWidth={boardWidth} boardHeight={boardHeight} trim={trim} utilizationTarget={normalizedTarget} />)}</div>
+              <details className="method-note"><summary>Critérios e observações do plano</summary><p>A busca em feixe multi-heurística testa cada orientação permitida, os dois sentidos do primeiro corte e os quatro cantos de cada sobra retangular. A prioridade é: menos chapas, maior preenchimento das primeiras chapas, menos operações, menor linha de corte, sobras maiores e menos fragmentação. A taxa do lote é calculada pela área real das peças dividida pela área total das chapas compradas; mudar apenas a posição não altera essa taxa quando a quantidade mínima de chapas já foi atingida. A espessura da serra, o refilo e a trava de rotação são respeitados, e uma validação independente confere quantidades, limites, dimensões, rotações e sobreposições.</p></details>
             </>
           )}
         </section>
