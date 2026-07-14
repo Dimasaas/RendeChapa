@@ -11,8 +11,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "localhost:3000";
   const protocol = requestHeaders.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   const imageUrl = `${protocol}://${host}/og.png`;
-  const title = "Plano de Corte | Otimizador para Marcenaria";
-  const description = "Calcule quantas chapas serão necessárias e visualize um plano de corte com menos desperdício.";
+  const title = "Plano de Corte Pro | Orçamento e Produção";
+  const description = "Otimize chapas, estime custos, salve projetos e gere planos profissionais de corte para marcenaria.";
   return {
     title,
     description,
