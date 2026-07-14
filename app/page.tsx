@@ -1,33 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { optimize, type OptimizationResult, type PackedSheet, type PieceRow, type RotationMode } from "./optimizer";
 
-type RotationMode = "free" | "locked";
-type PieceRow = {
-  id: number;
-  name: string;
-  width: number;
-  height: number;
-  qty: number;
-  color: string;
-  rotation: RotationMode;
-};
-type ExpandedPiece = PieceRow & { instance: number; code: string };
-type FreeRect = { x: number; y: number; w: number; h: number };
-type Placement = ExpandedPiece & { x: number; y: number; placedWidth: number; placedHeight: number; rotated: boolean };
-type PackedSheet = { placements: Placement[]; free: FreeRect[]; cutCount: number; cutLength: number };
-type OptimizationResult = {
-  sheets: PackedSheet[];
-  totalPieces: number;
-  totalArea: number;
-  sheetArea: number;
-  usableSheetArea: number;
-  lowerBound: number;
-  efficiency: number;
-  unusedArea: number;
-  totalCutCount: number;
-  totalCutLength: number;
-};
 type ProjectSnapshot = {
   projectName: string;
   clientName: string;
@@ -54,138 +29,27 @@ const fmt = (value: number, digits = 1) => new Intl.NumberFormat("pt-BR", { maxi
 const money = (value: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
 const normalizeHeader = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
-function expandPieces(rows: PieceRow[]): ExpandedPiece[] {
-  return rows.flatMap((row) => Array.from({ length: Math.max(0, Math.floor(row.qty)) }, (_, index) => ({
-    ...row,
-    instance: index + 1,
-    code: `${String.fromCharCode(64 + ((row.id - 1) % 26) + 1)}${index + 1}`,
-  })));
-}
-
-function seededShuffle(items: ExpandedPiece[], seed: number) {
-  const output = [...items];
-  let value = seed;
-  const random = () => {
-    value = (value * 9301 + 49297) % 233280;
-    return value / 233280;
-  };
-  for (let i = output.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(random() * (i + 1));
-    [output[i], output[j]] = [output[j], output[i]];
-  }
-  return output;
-}
-
-function packOrder(ordered: ExpandedPiece[], boardWidth: number, boardHeight: number, kerf: number, splitRule: number, orientationRule: number): PackedSheet[] {
-  const sheets: PackedSheet[] = [];
-  const remaining = [...ordered];
-
-  while (remaining.length > 0) {
-    const sheet: PackedSheet = { placements: [], free: [{ x: 0, y: 0, w: boardWidth, h: boardHeight }], cutCount: 0, cutLength: 0 };
-
-    while (true) {
-      let best: { pieceIndex: number; rectIndex: number; width: number; height: number; rotated: boolean; score: number } | undefined;
-
-      remaining.forEach((piece, pieceIndex) => {
-        sheet.free.forEach((rect, rectIndex) => {
-          const orientations = [{ w: piece.width, h: piece.height, rotated: false }];
-          if (piece.rotation === "free" && piece.width !== piece.height) orientations.push({ w: piece.height, h: piece.width, rotated: true });
-          orientations.forEach((orientation) => {
-            if (orientation.w <= rect.w + 0.0001 && orientation.h <= rect.h + 0.0001) {
-              const dw = rect.w - orientation.w;
-              const dh = rect.h - orientation.h;
-              const orientationBias =
-                orientationRule === 1 ? (orientation.rotated ? -5000 : 0)
-                : orientationRule === 2 ? (orientation.w >= orientation.h ? -5000 : 0)
-                : orientationRule === 3 ? (orientation.h > orientation.w ? -5000 : 0)
-                : orientationRule === 4 ? ((rect.w >= rect.h) === (orientation.w >= orientation.h) ? -5000 : 0)
-                : orientationRule === 5 ? orientation.h * 20
-                : orientationRule >= 6 ? (orientation.rotated === (((piece.id * 31 + piece.instance * 17 + orientationRule * 13) % 11) < 5) ? -5000 : 0)
-                : 0;
-              const score = (rect.w * rect.h - orientation.w * orientation.h) * 100 + Math.min(dw, dh) * 10 + Math.max(dw, dh) + orientationBias + pieceIndex * 0.01;
-              if (!best || score < best.score) best = { pieceIndex, rectIndex, width: orientation.w, height: orientation.h, rotated: orientation.rotated, score };
-            }
-          });
-        });
-      });
-
-      if (!best) break;
-      const piece = remaining.splice(best.pieceIndex, 1)[0];
-      const rect = sheet.free.splice(best.rectIndex, 1)[0];
-      const placedWidth = best.width;
-      const placedHeight = best.height;
-      sheet.placements.push({ ...piece, x: rect.x, y: rect.y, placedWidth, placedHeight, rotated: best.rotated });
-      const rightWidth = rect.w - placedWidth - kerf;
-      const bottomHeight = rect.h - placedHeight - kerf;
-      const preferVertical = splitRule === 0 ? rightWidth > bottomHeight : splitRule === 1 ? rightWidth <= bottomHeight : splitRule === 2;
-
-      if (preferVertical) {
-        if (rightWidth > 0.01) { sheet.free.push({ x: rect.x + placedWidth + kerf, y: rect.y, w: rightWidth, h: rect.h }); sheet.cutCount += 1; sheet.cutLength += rect.h; }
-        if (bottomHeight > 0.01) { sheet.free.push({ x: rect.x, y: rect.y + placedHeight + kerf, w: placedWidth, h: bottomHeight }); sheet.cutCount += 1; sheet.cutLength += placedWidth; }
-      } else {
-        if (bottomHeight > 0.01) { sheet.free.push({ x: rect.x, y: rect.y + placedHeight + kerf, w: rect.w, h: bottomHeight }); sheet.cutCount += 1; sheet.cutLength += rect.w; }
-        if (rightWidth > 0.01) { sheet.free.push({ x: rect.x + placedWidth + kerf, y: rect.y, w: rightWidth, h: placedHeight }); sheet.cutCount += 1; sheet.cutLength += placedHeight; }
-      }
+function optimizeInWorker(rows: PieceRow[], boardWidth: number, boardHeight: number, kerf: number, trim: number) {
+  if (typeof Worker === "undefined") return Promise.resolve(optimize(rows, boardWidth, boardHeight, kerf, trim));
+  return new Promise<OptimizationResult>((resolve) => {
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL("./optimizer.worker.ts", import.meta.url), { type: "module" });
+    } catch {
+      window.setTimeout(() => resolve(optimize(rows, boardWidth, boardHeight, kerf, trim)), 0);
+      return;
     }
-
-    if (sheet.placements.length === 0) break;
-    sheets.push(sheet);
-  }
-  return sheets;
-}
-
-function optimize(rows: PieceRow[], boardWidth: number, boardHeight: number, kerf: number, trim: number): OptimizationResult {
-  const usableWidth = Math.max(0, boardWidth - trim * 2);
-  const usableHeight = Math.max(0, boardHeight - trim * 2);
-  const pieces = expandPieces(rows);
-  const sortedOrders = [
-    [...pieces].sort((a, b) => b.width * b.height - a.width * a.height),
-    [...pieces].sort((a, b) => Math.max(b.width, b.height) - Math.max(a.width, a.height)),
-    [...pieces].sort((a, b) => b.height - a.height || b.width - a.width),
-    [...pieces].sort((a, b) => b.width - a.width || b.height - a.height),
-    [...pieces].sort((a, b) => b.width + b.height - (a.width + a.height)),
-    ...Array.from({ length: 20 }, (_, index) => seededShuffle(pieces, index + 17)),
-  ];
-  let bestSheets: PackedSheet[] | undefined;
-  let bestScore = Number.POSITIVE_INFINITY;
-  const orientationVariants = pieces.length <= 40 ? 24 : 8;
-  for (const order of sortedOrders) {
-    for (let splitRule = 0; splitRule < 4; splitRule += 1) {
-      for (let orientationRule = 0; orientationRule < orientationVariants; orientationRule += 1) {
-        const sheets = packOrder(order, usableWidth, usableHeight, kerf, splitRule, orientationRule);
-        const freeArea = sheets.reduce((sum, sheet) => sum + sheet.free.reduce((acc, rect) => acc + rect.w * rect.h, 0), 0);
-        const largestOffcut = Math.max(0, ...sheets.flatMap((sheet) => sheet.free.map((rect) => rect.w * rect.h)));
-        const cutLength = sheets.reduce((sum, sheet) => sum + sheet.cutLength, 0);
-        const frontLoadedArea = sheets.reduce((sum, sheet, index) => {
-          const pieceArea = sheet.placements.reduce((area, piece) => area + piece.width * piece.height, 0);
-          return sum + pieceArea * Math.pow(0.1, index);
-        }, 0);
-        const frontLoadedPieces = sheets.reduce((sum, sheet, index) => sum + sheet.placements.length * Math.pow(0.1, index), 0);
-        const score = sheets.length * 1e12 - frontLoadedPieces * 1e9 - frontLoadedArea * 1000 + cutLength * 100 - freeArea * 10 - largestOffcut;
-        if (score < bestScore) { bestScore = score; bestSheets = sheets; }
-      }
-    }
-  }
-  const totalArea = pieces.reduce((sum, piece) => sum + piece.width * piece.height, 0);
-  const sheetArea = boardWidth * boardHeight;
-  const usableSheetArea = usableWidth * usableHeight;
-  const sheets = bestSheets ?? [];
-  const trimCutCount = trim > 0 ? sheets.length * 4 : 0;
-  const trimCutLength = trim > 0 ? sheets.length * 2 * (boardWidth + boardHeight) : 0;
-  const totalCutCount = sheets.reduce((sum, sheet) => sum + sheet.cutCount, 0) + trimCutCount;
-  const totalCutLength = sheets.reduce((sum, sheet) => sum + sheet.cutLength, 0) + trimCutLength;
-  return {
-    sheets,
-    totalPieces: pieces.length,
-    totalArea,
-    sheetArea,
-    usableSheetArea,
-    lowerBound: usableSheetArea > 0 ? Math.ceil(totalArea / usableSheetArea) : 0,
-    efficiency: sheetArea * sheets.length > 0 ? totalArea / (sheetArea * sheets.length) * 100 : 0,
-    unusedArea: Math.max(0, sheetArea * sheets.length - totalArea),
-    totalCutCount,
-    totalCutLength,
-  };
+    let settled = false;
+    const finish = (result: OptimizationResult) => {
+      if (settled) return;
+      settled = true;
+      worker.terminate();
+      resolve(result);
+    };
+    worker.onmessage = (event: MessageEvent<OptimizationResult>) => finish(event.data);
+    worker.onerror = () => window.setTimeout(() => finish(optimize(rows, boardWidth, boardHeight, kerf, trim)), 0);
+    worker.postMessage({ rows, boardWidth, boardHeight, kerf, trim });
+  });
 }
 
 function downloadText(filename: string, content: string) {
@@ -208,7 +72,7 @@ function BoardPlan({ sheet, index, boardWidth, boardHeight, trim }: { sheet: Pac
     <article className="plan-card">
       <div className="plan-card-head">
         <div><span className="eyebrow">PLANO {String(index + 1).padStart(2, "0")}</span><h3>Chapa {index + 1}</h3></div>
-        <div className="sheet-metrics"><span>{sheet.placements.length} peças</span><span>{sheet.cutCount + (trim > 0 ? 4 : 0)} cortes</span><span>{fmt((sheet.cutLength + (trim > 0 ? 2 * (boardWidth + boardHeight) : 0)) / 100, 2)} m lineares</span></div>
+        <div className="sheet-metrics"><span>{sheet.placements.length} peças</span><span>{sheet.cutCount + (trim > 0 ? 4 : 0)} cortes</span><span>{fmt((sheet.cutLength + (trim > 0 ? Math.max(0, 2 * (boardWidth + boardHeight) - 4 * trim) : 0)) / 100, 2)} m lineares</span></div>
       </div>
       <div className="board-frame">
         <div className="board-top-dimension">{fmt(boardWidth)} cm</div>
@@ -218,7 +82,7 @@ function BoardPlan({ sheet, index, boardWidth, boardHeight, trim }: { sheet: Pac
           {sheet.placements.map((piece) => (
             <div
               className="placed-piece"
-              key={`${piece.id}-${piece.instance}`}
+              key={piece.code}
               title={`${piece.name}: ${fmt(piece.width)} × ${fmt(piece.height)} cm${piece.rotated ? " (girada)" : ""}`}
               style={{ left: `${((piece.x + trim) / boardWidth) * 100}%`, top: `${((piece.y + trim) / boardHeight) * 100}%`, width: `${(piece.placedWidth / boardWidth) * 100}%`, height: `${(piece.placedHeight / boardHeight) * 100}%`, backgroundColor: piece.color }}
             >
@@ -243,20 +107,37 @@ export default function Home() {
   const [sheetPrice, setSheetPrice] = useState(240);
   const [cutPrice, setCutPrice] = useState(2.5);
   const [rows, setRows] = useState<PieceRow[]>(DEFAULT_PIECES);
-  const [result, setResult] = useState(() => optimize(DEFAULT_PIECES, 275, 185, 0.3, 0));
+  const [result, setResult] = useState<OptimizationResult | null>(null);
+  const [isOptimizing, setIsOptimizing] = useState(true);
   const [savedProjects, setSavedProjects] = useState<SavedProject[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const optimizationRunRef = useRef(0);
 
   useEffect(() => {
-    try { setSavedProjects(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]")); } catch { setSavedProjects([]); }
+    const timer = window.setTimeout(() => {
+      try { setSavedProjects(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]")); } catch { setSavedProjects([]); }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const runId = ++optimizationRunRef.current;
+    let active = true;
+    optimizeInWorker(DEFAULT_PIECES, 275, 185, 0.3, 0).then((nextResult) => {
+      if (!active || runId !== optimizationRunRef.current) return;
+      if (nextResult.solver.valid) setResult(nextResult);
+      else setError("Não foi possível validar o plano inicial.");
+      setIsOptimizing(false);
+    });
+    return () => { active = false; };
   }, []);
 
   const totalRequested = rows.reduce((sum, row) => sum + Math.max(0, Math.floor(row.qty || 0)), 0);
-  const materialCost = result.sheets.length * Math.max(0, sheetPrice);
-  const cuttingCost = result.totalCutLength / 100 * Math.max(0, cutPrice);
+  const materialCost = (result?.sheets.length ?? 0) * Math.max(0, sheetPrice);
+  const cuttingCost = (result?.totalCutLength ?? 0) / 100 * Math.max(0, cutPrice);
   const estimatedCost = materialCost + cuttingCost;
 
   const flash = (message: string) => {
@@ -280,19 +161,27 @@ export default function Home() {
     flash("Projeto salvo neste dispositivo.");
   };
 
-  const loadProject = (id: string) => {
+  const loadProject = async (id: string) => {
     const project = savedProjects.find((item) => item.id === id);
     if (!project) return;
     const data = project.data;
+    const normalizedRows = data.rows.map((row, index) => ({ ...row, rotation: row.rotation ?? "free", color: row.color ?? PALETTE[index % PALETTE.length] }));
+    setError("");
+    setIsOptimizing(true);
+    const runId = ++optimizationRunRef.current;
+    const nextResult = await optimizeInWorker(normalizedRows, data.boardWidth, data.boardHeight, data.kerf, data.trim ?? 0);
+    if (runId !== optimizationRunRef.current) return;
+    setIsOptimizing(false);
+    if (!nextResult.solver.valid) { setError("O projeto salvo contém uma combinação que não pôde ser validada. Confira medidas, refilo e rotação."); return; }
     setProjectName(data.projectName); setClientName(data.clientName); setMaterial(data.material);
     setBoardWidth(data.boardWidth); setBoardHeight(data.boardHeight); setKerf(data.kerf); setTrim(data.trim ?? 0);
     setSheetPrice(data.sheetPrice ?? 0); setCutPrice(data.cutPrice ?? 0);
-    setRows(data.rows.map((row, index) => ({ ...row, rotation: row.rotation ?? "free", color: row.color ?? PALETTE[index % PALETTE.length] })));
-    setResult(optimize(data.rows, data.boardWidth, data.boardHeight, data.kerf, data.trim ?? 0));
+    setRows(normalizedRows);
+    setResult(nextResult);
     setActiveProjectId(id); flash("Projeto carregado.");
   };
 
-  const calculate = () => {
+  const calculate = async () => {
     setError("");
     const usableWidth = boardWidth - trim * 2;
     const usableHeight = boardHeight - trim * 2;
@@ -305,7 +194,13 @@ export default function Home() {
       return !normal && !rotated;
     });
     if (invalid) { setError(`${invalid.name} não cabe na área útil da chapa.`); return; }
-    setResult(optimize(validRows, boardWidth, boardHeight, kerf, trim));
+    setIsOptimizing(true);
+    const runId = ++optimizationRunRef.current;
+    const nextResult = await optimizeInWorker(validRows, boardWidth, boardHeight, kerf, trim);
+    if (runId !== optimizationRunRef.current) return;
+    setIsOptimizing(false);
+    if (!nextResult.solver.valid) { setError("Não foi possível gerar um plano geometricamente válido. Revise as medidas e tente novamente."); return; }
+    setResult(nextResult);
     window.setTimeout(() => document.getElementById("resultado")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
 
@@ -315,7 +210,7 @@ export default function Home() {
   };
   const exportProduction = () => {
     const lines = ["chapa;codigo;peca;comprimento_cm;largura_cm;girada"];
-    result.sheets.forEach((sheet, sheetIndex) => sheet.placements.forEach((piece) => lines.push(`${sheetIndex + 1};${piece.code};"${piece.name.replace(/"/g, '""')}";${piece.width};${piece.height};${piece.rotated ? "sim" : "nao"}`)));
+    result?.sheets.forEach((sheet, sheetIndex) => sheet.placements.forEach((piece) => lines.push(`${sheetIndex + 1};${piece.code};"${piece.name.replace(/"/g, '""')}";${piece.width};${piece.height};${piece.rotated ? "sim" : "nao"}`)));
     downloadText(`${projectName.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-producao.csv`, lines.join("\n"));
   };
   const importCsv = async (file: File) => {
@@ -399,26 +294,34 @@ export default function Home() {
             ))}
           </div>
           {error && <p className="error-message" role="alert">{error}</p>}
-          <button className="calculate-button" type="button" onClick={calculate}><span>Otimizar plano de corte</span><b>→</b></button>
-          <p className="calculation-note">O sistema completa cada chapa com todas as peças que couberem antes de abrir a próxima.</p>
+          <button className="calculate-button" type="button" onClick={calculate} disabled={isOptimizing}><span>{isOptimizing ? "Comparando alternativas…" : "Otimizar plano de corte"}</span><b>{isOptimizing ? "•••" : "→"}</b></button>
+          <p className="calculation-note">Testa rotações e cortes guilhotinados, preenchendo a chapa atual antes de abrir a próxima.</p>
         </aside>
 
         <section className="results-panel" id="resultado">
           <div className="print-title"><h1>{projectName}</h1><p>{clientName || "Sem cliente informado"} · {material} · {new Date().toLocaleDateString("pt-BR")}</p></div>
-          <div className="results-heading">
-            <div className="section-heading"><span className="step dark">02</span><div><h2>Plano de produção</h2><p>{result.sheets.length === result.lowerBound ? "Menor quantidade possível de chapas atingida" : "Melhor arranjo encontrado para esta lista"}</p></div></div>
-            <div className="result-actions"><button className="print-button" type="button" onClick={exportProduction}>CSV de produção</button><button className="print-button strong" type="button" onClick={() => window.print()}>Imprimir / PDF</button></div>
-          </div>
-          <div className="summary-grid pro-summary">
-            <div className="summary-card primary"><span>Chapas necessárias</span><strong>{result.sheets.length}</strong><small>{fmt(boardWidth)} × {fmt(boardHeight)} cm · {material}</small></div>
-            <div className="summary-card"><span>Total de peças</span><strong>{result.totalPieces}</strong><small>todas posicionadas</small></div>
-            <div className="summary-card"><span>Aproveitamento</span><strong>{fmt(result.efficiency)}%</strong><div className="progress"><i style={{ width: `${Math.min(100, result.efficiency)}%` }} /></div></div>
-            <div className="summary-card"><span>Operação de corte</span><strong>{result.totalCutCount}</strong><small>{fmt(result.totalCutLength / 100, 2)} metros lineares</small></div>
-            <div className="summary-card cost"><span>Custo estimado</span><strong>{money(estimatedCost)}</strong><small>{money(materialCost)} material + {money(cuttingCost)} corte</small></div>
-          </div>
-          <div className="result-callout"><b>{result.sheets.length === result.lowerBound ? "✓ Ótimo por quantidade" : "Plano otimizado"}</b><span>Área útil por chapa: {fmt((boardWidth - trim * 2) * (boardHeight - trim * 2) / 10000, 2)} m². Sobra total: {fmt(result.unusedArea / 10000, 2)} m².</span></div>
-          <div className="plans-list">{result.sheets.map((sheet, index) => <BoardPlan key={index} sheet={sheet} index={index} boardWidth={boardWidth} boardHeight={boardHeight} trim={trim} />)}</div>
-          <details className="method-note"><summary>Critérios e observações do plano</summary><p>O cálculo respeita o refilo, a espessura da serra e a orientação individual de cada peça. Ele completa a chapa atual com todas as peças restantes que couberem antes de abrir outra, testando diferentes ordens e cortes guilhotinados. Entre planos equivalentes, prioriza menor linha total de corte e sobras retangulares maiores. Os custos são estimativas configuráveis e devem ser conferidos antes do orçamento final.</p></details>
+          {isOptimizing ? (
+            <div className="optimizer-loading" role="status"><i /><h2>Calculando o melhor plano</h2><p>Comparando rotações, sequências e cortes guilhotinados sem travar a interface.</p></div>
+          ) : !result ? (
+            <div className="optimizer-loading optimizer-failed" role="alert"><h2>Plano indisponível</h2><p>Revise as medidas informadas e execute a otimização novamente.</p></div>
+          ) : (
+            <>
+              <div className="results-heading">
+                <div className="section-heading"><span className="step dark">02</span><div><h2>Plano de produção</h2><p>{result.solver.optimalSheetCount ? "Menor quantidade possível de chapas comprovada" : "Melhor arranjo encontrado para esta lista"}</p></div></div>
+                <div className="result-actions"><button className="print-button" type="button" onClick={exportProduction}>CSV de produção</button><button className="print-button strong" type="button" onClick={() => window.print()}>Imprimir / PDF</button></div>
+              </div>
+              <div className="summary-grid pro-summary">
+                <div className="summary-card primary"><span>Chapas necessárias</span><strong>{result.sheets.length}</strong><small>{fmt(boardWidth)} × {fmt(boardHeight)} cm · {material}</small></div>
+                <div className="summary-card"><span>Total de peças</span><strong>{result.totalPieces}</strong><small>plano validado · todas posicionadas</small></div>
+                <div className="summary-card"><span>Aproveitamento</span><strong>{fmt(result.efficiency)}%</strong><div className="progress"><i style={{ width: `${Math.min(100, result.efficiency)}%` }} /></div></div>
+                <div className="summary-card"><span>Operação de corte</span><strong>{result.totalCutCount}</strong><small>{fmt(result.totalCutLength / 100, 2)} metros lineares</small></div>
+                <div className="summary-card cost"><span>Custo estimado</span><strong>{money(estimatedCost)}</strong><small>{money(materialCost)} material + {money(cuttingCost)} corte</small></div>
+              </div>
+              <div className="result-callout"><b>{result.solver.optimalSheetCount ? "✓ Ótimo por quantidade" : "Plano otimizado"}</b><span>{result.solver.method} · {fmt(result.solver.exploredStates, 0)} alternativas avaliadas. Limite comprovado: {result.lowerBound} {result.lowerBound === 1 ? "chapa" : "chapas"}.<br />Área útil por chapa: {fmt((boardWidth - trim * 2) * (boardHeight - trim * 2) / 10000, 2)} m². Sobra total: {fmt(result.unusedArea / 10000, 2)} m².</span></div>
+              <div className="plans-list">{result.sheets.map((sheet, index) => <BoardPlan key={index} sheet={sheet} index={index} boardWidth={boardWidth} boardHeight={boardHeight} trim={trim} />)}</div>
+              <details className="method-note"><summary>Critérios e observações do plano</summary><p>A busca em feixe multi-heurística testa cada orientação permitida, os dois sentidos do primeiro corte e os quatro cantos de cada sobra retangular. A prioridade é: menos chapas, maior preenchimento das primeiras chapas, menos operações, menor linha de corte, sobras maiores e menos fragmentação. A espessura da serra é descontada somente onde existe corte; o refilo e a trava de rotação também são respeitados. Antes de exibir o plano, uma validação independente confere quantidades, limites, dimensões, rotações e sobreposições. Os custos são estimativas configuráveis e devem ser conferidos antes do orçamento final.</p></details>
+            </>
+          )}
         </section>
       </section>
     </main>
