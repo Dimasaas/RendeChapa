@@ -76,7 +76,7 @@ function seededShuffle(items: ExpandedPiece[], seed: number) {
   return output;
 }
 
-function packOrder(ordered: ExpandedPiece[], boardWidth: number, boardHeight: number, kerf: number, splitRule: number): PackedSheet[] {
+function packOrder(ordered: ExpandedPiece[], boardWidth: number, boardHeight: number, kerf: number, splitRule: number, orientationRule: number): PackedSheet[] {
   const sheets: PackedSheet[] = [];
   const remaining = [...ordered];
 
@@ -94,7 +94,15 @@ function packOrder(ordered: ExpandedPiece[], boardWidth: number, boardHeight: nu
             if (orientation.w <= rect.w + 0.0001 && orientation.h <= rect.h + 0.0001) {
               const dw = rect.w - orientation.w;
               const dh = rect.h - orientation.h;
-              const score = (rect.w * rect.h - orientation.w * orientation.h) * 100 + Math.min(dw, dh) * 10 + Math.max(dw, dh) + pieceIndex * 0.01;
+              const orientationBias =
+                orientationRule === 1 ? (orientation.rotated ? -5000 : 0)
+                : orientationRule === 2 ? (orientation.w >= orientation.h ? -5000 : 0)
+                : orientationRule === 3 ? (orientation.h > orientation.w ? -5000 : 0)
+                : orientationRule === 4 ? ((rect.w >= rect.h) === (orientation.w >= orientation.h) ? -5000 : 0)
+                : orientationRule === 5 ? orientation.h * 20
+                : orientationRule >= 6 ? (orientation.rotated === (((piece.id * 31 + piece.instance * 17 + orientationRule * 13) % 11) < 5) ? -5000 : 0)
+                : 0;
+              const score = (rect.w * rect.h - orientation.w * orientation.h) * 100 + Math.min(dw, dh) * 10 + Math.max(dw, dh) + orientationBias + pieceIndex * 0.01;
               if (!best || score < best.score) best = { pieceIndex, rectIndex, width: orientation.w, height: orientation.h, rotated: orientation.rotated, score };
             }
           });
@@ -140,14 +148,22 @@ function optimize(rows: PieceRow[], boardWidth: number, boardHeight: number, ker
   ];
   let bestSheets: PackedSheet[] | undefined;
   let bestScore = Number.POSITIVE_INFINITY;
+  const orientationVariants = pieces.length <= 40 ? 24 : 8;
   for (const order of sortedOrders) {
     for (let splitRule = 0; splitRule < 4; splitRule += 1) {
-      const sheets = packOrder(order, usableWidth, usableHeight, kerf, splitRule);
-      const freeArea = sheets.reduce((sum, sheet) => sum + sheet.free.reduce((acc, rect) => acc + rect.w * rect.h, 0), 0);
-      const largestOffcut = Math.max(0, ...sheets.flatMap((sheet) => sheet.free.map((rect) => rect.w * rect.h)));
-      const cutLength = sheets.reduce((sum, sheet) => sum + sheet.cutLength, 0);
-      const score = sheets.length * 1e12 + cutLength * 100 - freeArea * 10 - largestOffcut;
-      if (score < bestScore) { bestScore = score; bestSheets = sheets; }
+      for (let orientationRule = 0; orientationRule < orientationVariants; orientationRule += 1) {
+        const sheets = packOrder(order, usableWidth, usableHeight, kerf, splitRule, orientationRule);
+        const freeArea = sheets.reduce((sum, sheet) => sum + sheet.free.reduce((acc, rect) => acc + rect.w * rect.h, 0), 0);
+        const largestOffcut = Math.max(0, ...sheets.flatMap((sheet) => sheet.free.map((rect) => rect.w * rect.h)));
+        const cutLength = sheets.reduce((sum, sheet) => sum + sheet.cutLength, 0);
+        const frontLoadedArea = sheets.reduce((sum, sheet, index) => {
+          const pieceArea = sheet.placements.reduce((area, piece) => area + piece.width * piece.height, 0);
+          return sum + pieceArea * Math.pow(0.1, index);
+        }, 0);
+        const frontLoadedPieces = sheets.reduce((sum, sheet, index) => sum + sheet.placements.length * Math.pow(0.1, index), 0);
+        const score = sheets.length * 1e12 - frontLoadedPieces * 1e9 - frontLoadedArea * 1000 + cutLength * 100 - freeArea * 10 - largestOffcut;
+        if (score < bestScore) { bestScore = score; bestSheets = sheets; }
+      }
     }
   }
   const totalArea = pieces.reduce((sum, piece) => sum + piece.width * piece.height, 0);
