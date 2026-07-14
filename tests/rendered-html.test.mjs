@@ -19,8 +19,8 @@ test("server renders the production application and metadata", async () => {
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
   const html = await response.text();
-  assert.match(html, /Plano de Corte Pro \| Orçamento e Produção/);
-  assert.match(html, /Plano de Corte/);
+  assert.match(html, /Riscou \| Plano de corte profissional/);
+  assert.match(html, /Riscou/);
   assert.match(html, /Gerando plano técnico/);
   assert.match(html, /\/og\.png/);
 });

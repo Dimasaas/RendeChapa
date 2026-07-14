@@ -66,7 +66,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
 .brand-mark span { font-weight: 850; letter-spacing: -.08em; transform: translateX(-1px); }
 .brand-block h1 { margin: 0; font-size: 17px; line-height: 1.05; letter-spacing: -.025em; }
 .brand-block p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
-.pro-badge { padding: 4px 7px; border-radius: 4px; background: #fff0dc; color: #9b5c17; font-size: 10px; font-weight: 850; letter-spacing: .09em; }
 .app-tabs { height: 100%; display: flex; align-items: stretch; gap: 3px; }
 .app-tabs button {
   position: relative;
@@ -445,7 +444,7 @@ td small { margin-top: 3px; display: block; color: #7c8781; font-size: 10px; }
 }
 
 @media (max-width: 600px) {
-  .brand-block p, .pro-badge { display: none; }
+  .brand-block p { display: none; }
   .project-bar { grid-template-columns: 1fr; }
   .project-actions { grid-column: auto; }
   .project-actions .button, .project-actions select { flex: 1; min-width: 0; }
