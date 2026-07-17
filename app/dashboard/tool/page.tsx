@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import TechnicalCanvas from "./technical-canvas";
-import { optimize, type CutLine, type OptimizationResult, type PieceRow, type RotationMode } from "./optimizer";
+import TechnicalCanvas from "../../technical-canvas";
+import { optimize, type CutLine, type OptimizationResult, type PieceRow, type RotationMode } from "../../optimizer";
+import { getSessionUser } from "../../actions";
+import Link from "next/link";
 
 type ProjectSnapshot = {
   projectName: string;
@@ -118,6 +120,14 @@ function kerfDirection(cut: CutLine) {
 }
 
 export default function Home() {
+  const [session, setSession] = useState<{ user: { name: string }, company: { name: string } | null } | null>(null);
+
+  useEffect(() => {
+    getSessionUser().then(res => {
+      if (res) setSession(res as any);
+    }).catch(() => {});
+  }, []);
+
   const [projectName, setProjectName] = useState("Cozinha — orçamento inicial");
   const [clientName, setClientName] = useState("");
   const [material, setMaterial] = useState("MDF 18 mm");
@@ -675,14 +685,17 @@ export default function Home() {
       <header className="app-header">
         <div className="brand-block">
           <div className="brand-mark" aria-hidden="true"><span>R</span></div>
-          <div><h1>RendeChapa</h1><p>Precisão para produção</p></div>
+          <div><h1>{session?.company?.name ? session.company.name : "RendeChapa"}</h1><p>{session ? `Operador: ${session.user.name}` : "Precisão para produção"}</p></div>
         </div>
         <nav className="app-tabs" aria-label="Etapas do projeto">
           <button aria-current={activeView === "input" ? "page" : undefined} className={activeView === "input" ? "active" : ""} onClick={() => setActiveView("input")}><span>01</span> Entrada</button>
           <button aria-current={activeView === "plan" ? "page" : undefined} className={activeView === "plan" ? "active" : ""} onClick={() => setActiveView("plan")}><span>02</span> Plano</button>
           <button aria-current={activeView === "analysis" ? "page" : undefined} className={activeView === "analysis" ? "active" : ""} onClick={() => setActiveView("analysis")} disabled={!result}><span>03</span> Análise</button>
         </nav>
-        <div className="local-status"><i /> Cálculo local</div>
+        <div className="local-status">
+          <Link href="/dashboard" style={{ color: 'var(--forest)', fontWeight: 600, textDecoration: 'none', marginRight: 12 }}>← Voltar</Link>
+          <i /> Cálculo local
+        </div>
       </header>
 
       <section className="project-bar" aria-label="Identificação do projeto">
