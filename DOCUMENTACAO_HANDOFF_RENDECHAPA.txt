@@ -1,0 +1,158 @@
+RENDECHAPA — DOCUMENTACAO DE HANDOFF TECNICO
+Atualizado em: 16/07/2026
+
+1. OBJETIVO
+
+RendeChapa e uma ferramenta web para marcenaria que calcula planos de corte de chapas retangulares. O usuario informa a chapa, as pecas, quantidades, refilo, espessura da serra e custos. O sistema entrega a quantidade de chapas, aproveitamento, coordenadas das pecas, sequencia de cortes e exportacoes tecnicas.
+
+2. TECNOLOGIAS
+
+- TypeScript
+- React 19 e Next.js 16 (App Router)
+- vinext/Vite para build e SSR
+- Canvas nativo para o desenho tecnico
+- Web Worker para o calculo nao bloquear a interface
+- CSS proprio, sem biblioteca de componentes
+- Docker/Compose preparados para VPS
+
+3. COMO EXECUTAR
+
+Desenvolvimento local:
+  npm install
+  npm run dev
+
+Validacao:
+  npm test
+  npm run lint
+
+Producao local / VPS sem Docker:
+  npm ci
+  npm run build
+  npm start
+
+VPS com Docker:
+  docker compose -p rendechapa up -d --build
+
+Mais detalhes: DEPLOY_VPS.md.
+
+Dominio planejado para producao: rendechapa.com.br
+  Nao ha DNS nem certificado configurado ainda. O arquivo deploy/nginx-rendechapa.com.br.conf esta pronto para o proxy reverso quando a VPS for publicada.
+  O Docker usa o slot isolado 127.0.0.1:3101 para nao interferir com engrena.online ou outros servicos existentes.
+
+4. ARQUITETURA E ARQUIVOS PRINCIPAIS
+
+app/page.tsx
+  Tela principal, estados do formulario, projetos salvos, calculo, exportacao PNG/CSV, impressao e as telas Entrada, Plano e Analise.
+
+app/optimizer.ts
+  Nucleo do algoritmo. Valida as pecas, calcula limites inferiores, busca combinacoes de cortes guilhotinados, cria posicionamentos, regioes livres, linhas de corte e dados de aproveitamento.
+
+app/optimizer.worker.ts
+  Executa optimizer.ts em segundo plano. page.tsx usa fallback local caso o Worker falhe.
+
+app/technical-canvas.tsx
+  Desenha a chapa com coordenadas fisicas, pecas, refilo, espessura da serra, linhas de corte e destaque da operacao selecionada.
+
+app/globals.css
+  Sistema visual, desktop, mobile e impressao.
+
+app/layout.tsx
+  Metadados, titulo RendeChapa e imagem de compartilhamento.
+
+public/
+  favicon.svg e og.png, entre outros recursos estaticos.
+
+tests/rendered-html.test.mjs
+  Testes automatizados de renderizacao e de cenarios geometricos criticos.
+
+Dockerfile, docker-compose.yml, .dockerignore, .env.example
+  Infraestrutura para VPS e execucao em container.
+
+5. FLUXO DO USUARIO
+
+Entrada
+  Usuario informa material, dimensoes da chapa, serra, refilo, meta e lista de pecas. Pode importar CSV e salvar projetos localmente.
+
+Plano
+  Mostra uma chapa por vez, desenho tecnico em escala proporcional, tabela de coordenadas, sequencia de cortes, botao BAIXAR PROJETO (PNG), CSV tecnico e impressao.
+
+Analise
+  Mostra aproveitamento, custo estimado, comprimento de corte, maior regiao livre e explicacao do criterio de busca.
+
+6. REGRAS QUE NAO DEVEM SER QUEBRADAS
+
+- Medidas sao tratadas com no maximo duas casas decimais em centimetros.
+- O refilo e a espessura da serra alteram a geometria utilizavel.
+- Pecas podem girar somente quando a regra de rotacao permitir.
+- Nenhuma peca pode sobrepor outra ou sair da area utilizavel.
+- Coordenadas da tabela, do Canvas, do CSV e do PNG precisam representar os mesmos dados fisicos.
+- Alterar os dados de entrada torna o plano anterior desatualizado. Exportacao e impressao devem permanecer bloqueadas ate recalcular.
+- As chaves antigas de localStorage (riscou-projetos-v1 e plano-corte-projetos-v1) sao migradas para rendechapa-projetos-v1. Nao remova essa compatibilidade sem uma estrategia de migracao.
+
+7. O QUE JA ESTA PRONTO
+
+- Otimizacao de corte com rotacao controlada.
+- Busca que tenta preencher a chapa atual antes de abrir outra.
+- Refilo, serra (kerf), coordenadas X/Y, cortes e liberacao de pecas.
+- Previews tecnicos em Canvas e exportacao PNG.
+- CSV tecnico, impressao e projetos salvos localmente.
+- Interface responsiva e fluxo de producao.
+- Empacotamento Docker para VPS e servidor Node standalone.
+
+8. PONTOS QUE PRECISAM DE REVISAO / MELHORIA
+
+ALTA PRIORIDADE
+
+- Validacao com marceneiros reais: conferir se a sequencia e as regulagens locais correspondem ao processo da maquina usada (esquadrejadeira, seccionadora, CNC etc.).
+- Homologacao em VPS: testar Docker em Linux, proxy reverso, HTTPS, reinicio automatico e logs antes de colocar em producao.
+- O runtime vinext e experimental. Avaliar uma migracao futura para Next.js Node estavel, caso a VPS se torne a infraestrutura principal.
+
+MEDIA PRIORIDADE
+
+- Persistencia multiusuario: hoje os projetos ficam apenas no localStorage. Para uso comercial, adicionar autenticacao, banco de dados, backups, permissao por empresa/usuario e sincronizacao.
+- Cadastro de chapas/materiais, estoque, fornecedor, veios do MDF e restricoes de orientacao de fibra.
+- Parametros de maquina: largura minima de corte, pinças, margem de seguranca, cortes de esquadro, sobra minima reutilizavel e tipos de serra.
+- Relatorios: PDF com marca, ordem de producao, etiquetas com QR/barcode, lista de bordas e agrupamento por material/espessura.
+- Integracoes: importacao Excel, exportacao DXF/CNC e integracao com ERP/orcamento.
+
+BAIXA PRIORIDADE / POLIMENTO
+
+- Criar um guia visual de operacao para novos marceneiros.
+- Criar testes E2E de interface e exportacao PNG/CSV no navegador.
+- Remover scaffolding Cloudflare/Drizzle nao utilizado depois de confirmar que o deploy por Sites nao sera mais necessario.
+- Criar telemetria de erro e monitoramento de disponibilidade na VPS.
+
+9. LIMITES CONHECIDOS DO ALGORITMO
+
+- A quantidade minima de chapas e declarada como comprovada somente quando a solucao encontra o mesmo valor do limite inferior calculado.
+- Quando nao ha prova, a disposicao e a melhor encontrada pela busca; ela nao deve ser apresentada como otimo global garantido.
+- O algoritmo considera pecas retangulares e cortes guilhotinados. Nao cobre formas curvas, defeitos da chapa, veios obrigatorios, padroes decorativos, fixacao da maquina ou movimentacao manual entre cortes.
+- O aproveitamento bruto depende da area ocupada e da quantidade de chapas; reposicionar pecas na mesma quantidade de chapas nao aumenta essa taxa por si so.
+- Em projetos com muitas chapas, o PNG pode ser exportado por chapa ativa para evitar imagens excessivamente grandes no navegador.
+
+10. CHECKLIST PARA QUALQUER ALTERACAO
+
+1. Entender quais dados o recurso altera: entrada, otimizador, Canvas, CSV, PNG ou impressao.
+2. Alterar o menor conjunto de arquivos possivel.
+3. Garantir que o plano antigo fique invalido se a geometria mudou.
+4. Criar ou atualizar teste de regressao quando a alteracao envolver geometria.
+5. Executar npm test e npm run lint.
+6. Executar npm run build e testar npm start para mudancas de VPS.
+7. Conferir manualmente uma chapa simples, uma peca girada e um caso com refilo/serra.
+
+11. DADOS E SEGURANCA
+
+- Nao ha segredos, banco de dados ou API configurados neste projeto.
+- .env e ignorado pelo Git e deve ser usado somente se futuras integracoes exigirem variaveis privadas.
+- .openai/hosting.json contem apenas o identificador da publicacao atual nos Sites; ele nao e necessario para a VPS e nao deve conter credenciais.
+
+12. ESTADO DE ENTREGA EM 16/07/2026
+
+- Marca atual: RendeChapa.
+- Dominio planejado: rendechapa.com.br.
+- VPS: configuracao Docker e Nginx preparada, sem publicacao efetuada nesta etapa.
+- Slot reservado: 127.0.0.1:3101, isolado de engrena.online.
+- Git: codigo pronto para commit e publicacao, mas o GitHub CLI precisa estar autenticado antes de criar/enviar o repositorio.
+- Validacoes executadas nesta entrega: npm test, npm run lint e teste HTTP do servidor standalone.
+
+FIM DA DOCUMENTACAO.

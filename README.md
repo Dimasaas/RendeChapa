@@ -1,6 +1,6 @@
-# Riscou
+# RendeChapa
 
-Riscou é uma ferramenta web para criar planos técnicos de corte de chapas para marcenaria. O sistema considera dimensões da chapa, refilo, espessura da serra, rotação permitida e quantidades para encontrar uma disposição válida com bom aproveitamento.
+RendeChapa é uma ferramenta web para criar planos técnicos de corte de chapas para marcenaria. O sistema considera dimensões da chapa, refilo, espessura da serra, rotação permitida e quantidades para encontrar uma disposição válida com bom aproveitamento.
 
 ## Recursos
 
@@ -27,6 +27,10 @@ Validação completa:
 npm test
 npm run lint
 ```
+
+## VPS e Docker
+
+O projeto está preparado para `rendechapa.com.br` em uma VPS com Docker, em um slot isolado para não interferir com outros sites hospedados no mesmo servidor. Consulte [DEPLOY_VPS.md](DEPLOY_VPS.md).
 
 ## Observação de produção
 

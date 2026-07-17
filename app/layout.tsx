@@ -11,13 +11,13 @@ export async function generateMetadata(): Promise<Metadata> {
   const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "localhost:3000";
   const protocol = requestHeaders.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   const imageUrl = `${protocol}://${host}/og.png`;
-  const title = "Riscou | Plano de corte profissional";
-  const description = "Riscou otimiza chapas, estima custos, salva projetos e gera planos técnicos de corte para marcenaria.";
+  const title = "RendeChapa | Plano de corte profissional";
+  const description = "RendeChapa otimiza chapas, estima custos, salva projetos e gera planos técnicos de corte para marcenaria.";
   return {
     title,
     description,
     icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" },
-    openGraph: { title, description, type: "website", locale: "pt_BR", images: [{ url: imageUrl, width: 1731, height: 909, alt: "Riscou — otimização de chapas para marcenaria" }] },
+    openGraph: { title, description, type: "website", locale: "pt_BR", images: [{ url: imageUrl, width: 1731, height: 909, alt: "RendeChapa — otimização de chapas para marcenaria" }] },
     twitter: { card: "summary_large_image", title, description, images: [imageUrl] },
   };
 }

@@ -1,0 +1,12 @@
+node_modules
+dist
+.next
+.vinext
+.wrangler
+.git
+work
+outputs
+.env
+.env.*
+!.env.example
+npm-debug.log*

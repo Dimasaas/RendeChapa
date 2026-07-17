@@ -21,8 +21,8 @@ type ResultContext = ProjectSnapshot & { signature: string; generatedAt: string 
 type SavedProject = { id: string; updatedAt: string; data: ProjectSnapshot };
 type AppView = "input" | "plan" | "analysis";
 
-const STORAGE_KEY = "riscou-projetos-v1";
-const LEGACY_STORAGE_KEY = "plano-corte-projetos-v1";
+const STORAGE_KEY = "rendechapa-projetos-v1";
+const LEGACY_STORAGE_KEYS = ["riscou-projetos-v1", "plano-corte-projetos-v1"];
 const PALETTE = ["#efb45f", "#79b9a7", "#83a0d1", "#d28b80", "#a38dcb", "#a9ba70"];
 const DEFAULT_PIECES: PieceRow[] = [
   { id: 1, name: "Peça 35 × 70", width: 35, height: 70, qty: 4, color: PALETTE[0], rotation: "free" },
@@ -36,7 +36,7 @@ const fmt = (value: number, digits = 1) => new Intl.NumberFormat("pt-BR", {
 }).format(value);
 const money = (value: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
 const normalizeHeader = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
-const slug = (value: string) => value.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "riscou";
+const slug = (value: string) => value.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "rendechapa";
 
 function projectSignature(snapshot: ProjectSnapshot) {
   return JSON.stringify(snapshot);
@@ -172,7 +172,7 @@ export default function Home() {
     const timer = window.setTimeout(() => {
       try {
         const current = localStorage.getItem(STORAGE_KEY);
-        const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+        const legacy = LEGACY_STORAGE_KEYS.map((key) => localStorage.getItem(key)).find(Boolean);
         const projects = JSON.parse(current ?? legacy ?? "[]");
         setSavedProjects(projects);
         if (!current && legacy) localStorage.setItem(STORAGE_KEY, legacy);
@@ -675,7 +675,7 @@ export default function Home() {
       <header className="app-header">
         <div className="brand-block">
           <div className="brand-mark" aria-hidden="true"><span>R</span></div>
-          <div><h1>Riscou</h1><p>Precisão para produção</p></div>
+          <div><h1>RendeChapa</h1><p>Precisão para produção</p></div>
         </div>
         <nav className="app-tabs" aria-label="Etapas do projeto">
           <button aria-current={activeView === "input" ? "page" : undefined} className={activeView === "input" ? "active" : ""} onClick={() => setActiveView("input")}><span>01</span> Entrada</button>

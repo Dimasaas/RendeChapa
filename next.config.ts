@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Gera um servidor Node autocontido em dist/standalone para VPS e Docker.
+  output: "standalone",
 };
 
 export default nextConfig;
