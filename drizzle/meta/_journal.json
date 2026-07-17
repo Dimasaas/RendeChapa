@@ -1,5 +1,20 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1784259035878,
+      "tag": "0000_careful_weapon_omega",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1784259538034,
+      "tag": "0001_motionless_domino",
+      "breakpoints": true
+    }
+  ]
 }

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import TechnicalCanvas from "./technical-canvas";
 import { optimize, type CutLine, type OptimizationResult, type PieceRow, type RotationMode } from "./optimizer";
+import { getSessionUser, logout } from "./actions";
 
 type ProjectSnapshot = {
   projectName: string;
@@ -116,9 +117,21 @@ function kerfDirection(cut: CutLine) {
   const axis = cut.axis === "vertical" ? "X" : "Y";
   return `${cut.kerfSide === "positive" ? "+" : "−"}${axis}`;
 }
-
 export default function Home() {
   const [projectName, setProjectName] = useState("Cozinha — orçamento inicial");
+  const [userSession, setUserSession] = useState<{ name: string; email: string; type: string } | null>(null);
+
+  useEffect(() => {
+    async function check() {
+      try {
+        const res = await getSessionUser();
+        if (res) {
+          setUserSession({ name: res.user.name, email: res.user.email, type: res.type });
+        }
+      } catch {}
+    }
+    check();
+  }, []);
   const [clientName, setClientName] = useState("");
   const [material, setMaterial] = useState("MDF 18 mm");
   const [boardWidth, setBoardWidth] = useState(275);
@@ -682,7 +695,22 @@ export default function Home() {
           <button aria-current={activeView === "plan" ? "page" : undefined} className={activeView === "plan" ? "active" : ""} onClick={() => setActiveView("plan")}><span>02</span> Plano</button>
           <button aria-current={activeView === "analysis" ? "page" : undefined} className={activeView === "analysis" ? "active" : ""} onClick={() => setActiveView("analysis")} disabled={!result}><span>03</span> Análise</button>
         </nav>
-        <div className="local-status"><i /> Cálculo local</div>
+        <div className="local-status">
+          {userSession ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <span>Olá, <b>{userSession.name}</b> ({userSession.type === 'admin' ? 'Admin' : 'Usuário'})</span>
+              {userSession.type === 'admin' && (
+                <a href="/admin" style={{ color: 'var(--forest)', fontWeight: 'bold', textDecoration: 'none' }}>Painel</a>
+              )}
+              <button onClick={async () => { await logout(); window.location.reload(); }} style={{ background: 'none', border: 0, color: 'var(--danger)', fontWeight: 'bold', cursor: 'pointer', padding: 0 }}>Sair</button>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <a href="/login" style={{ color: 'var(--forest)', fontWeight: 'bold', textDecoration: 'none' }}>Login</a>
+              <a href="/register" style={{ color: 'var(--forest)', fontWeight: 'bold', textDecoration: 'none' }}>Registrar</a>
+            </div>
+          )}
+        </div>
       </header>
 
       <section className="project-bar" aria-label="Identificação do projeto">
