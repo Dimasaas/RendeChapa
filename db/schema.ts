@@ -48,6 +48,7 @@ export const cuttingPlans = sqliteTable('cutting_plans', {
   materialType: text('material_type'), // e.g. 'Aço', 'Alumínio', 'Madeira'
   sheetWidth: integer('sheet_width'),   // mm
   sheetHeight: integer('sheet_height'), // mm
+  valueReais: integer('value_reais').default(0), // job value in cents (R$ x 100)
   notes: text('notes'),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 });
