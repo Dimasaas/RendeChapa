@@ -42,8 +42,13 @@ export default function LoginPage() {
       alignItems: 'center',
       justifyContent: 'center',
       background: 'var(--paper)',
-      padding: '24px'
+      padding: '24px',
+      color: 'var(--ink)'
     }}>
+      <style>{`
+        input::placeholder { color: var(--muted); opacity: 0.6; }
+        input:focus { border-color: var(--forest) !important; outline: none; box-shadow: 0 0 0 3px rgba(52, 200, 117, 0.15); }
+      `}</style>
       <div style={{
         width: '100%',
         maxWidth: '420px',
@@ -66,7 +71,7 @@ export default function LoginPage() {
             fontWeight: 850,
             margin: '0 auto 16px'
           }}>R</div>
-          <h2 style={{ fontSize: '24px', fontWeight: 700, margin: '0 0 8px', letterSpacing: '-0.02em' }}>
+          <h2 style={{ fontSize: '24px', fontWeight: 700, margin: '0 0 8px', letterSpacing: '-0.02em', color: 'var(--ink)' }}>
             Acessar o ERP
           </h2>
           <p style={{ color: 'var(--muted)', fontSize: '14px', margin: 0 }}>
@@ -77,8 +82,8 @@ export default function LoginPage() {
         {error && (
           <div style={{
             background: 'var(--danger-pale)',
-            color: '#76332e',
-            border: '1px solid #e4b8b4',
+            color: 'var(--danger)',
+            border: '1px solid rgba(240, 101, 101, 0.3)',
             borderLeft: '4px solid var(--danger)',
             padding: '12px 14px',
             borderRadius: '7px',
@@ -95,7 +100,7 @@ export default function LoginPage() {
             <label htmlFor="email" style={{
               fontSize: '11px',
               fontWeight: 760,
-              color: '#65716b',
+              color: 'var(--muted)',
               textTransform: 'uppercase',
               letterSpacing: '0.035em'
             }}>
@@ -111,10 +116,11 @@ export default function LoginPage() {
                 width: '100%',
                 height: '42px',
                 padding: '0 12px',
-                border: '1px solid var(--line-strong)',
+                border: '1px solid var(--line)',
                 borderRadius: '7px',
-                background: '#fff',
-                color: 'var(--ink)'
+                background: 'var(--surface-soft)',
+                color: 'var(--ink)',
+                transition: 'all 0.15s ease'
               }}
             />
           </div>
@@ -123,7 +129,7 @@ export default function LoginPage() {
             <label htmlFor="password" style={{
               fontSize: '11px',
               fontWeight: 760,
-              color: '#65716b',
+              color: 'var(--muted)',
               textTransform: 'uppercase',
               letterSpacing: '0.035em'
             }}>
@@ -139,10 +145,11 @@ export default function LoginPage() {
                 width: '100%',
                 height: '42px',
                 padding: '0 12px',
-                border: '1px solid var(--line-strong)',
+                border: '1px solid var(--line)',
                 borderRadius: '7px',
-                background: '#fff',
-                color: 'var(--ink)'
+                background: 'var(--surface-soft)',
+                color: 'var(--ink)',
+                transition: 'all 0.15s ease'
               }}
             />
           </div>
@@ -154,7 +161,11 @@ export default function LoginPage() {
             style={{
               width: '100%',
               minHeight: '44px',
-              marginTop: '10px'
+              marginTop: '10px',
+              background: 'var(--forest)',
+              borderColor: 'var(--forest)',
+              color: '#fff',
+              cursor: 'pointer'
             }}
           >
             {loading ? 'Entrando...' : 'Entrar no Painel'}

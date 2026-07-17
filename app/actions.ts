@@ -38,6 +38,8 @@ function verifyPassword(password: string, stored: string): boolean {
 
 export async function ensureAdminSeed() {
   const db = await getDb();
+  
+  // Seed Super Admin
   const existingAdmins = await db.select().from(admins).all();
   if (existingAdmins.length === 0) {
     const passwordHash = hashPassword('admin');
@@ -47,6 +49,33 @@ export async function ensureAdminSeed() {
       passwordHash,
     });
     console.log('Seed: Administrador padrão criado (admin@rendechapa.com / admin)');
+  }
+
+  // Seed default Company and Client User for presentation
+  const existingUsers = await db.select().from(users).all();
+  if (existingUsers.length === 0) {
+    // 1. Create a company
+    const newCompany = await db.insert(companies).values({
+      name: 'Marcenaria Silva',
+      cnpj: '12.345.678/0001-99',
+      email: 'contato@marcenariasilva.com',
+      phone: '(11) 98765-4321',
+      address: 'Rua das Madeiras, 123 - São Paulo/SP'
+    }).returning().get();
+
+    if (newCompany) {
+      // 2. Create the company admin user
+      const userPasswordHash = hashPassword('123456');
+      await db.insert(users).values({
+        name: 'Dima Silva',
+        email: 'dimasilva@gmail.com',
+        passwordHash: userPasswordHash,
+        companyId: newCompany.id,
+        role: 'admin', // Admin da empresa
+        status: 'active' // Ativo
+      });
+      console.log('Seed: Empresa e usuário de demonstração criados (dimasilva@gmail.com / 123456)');
+    }
   }
 }
 

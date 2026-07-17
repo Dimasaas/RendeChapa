@@ -93,11 +93,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
   align-items: end;
   gap: 14px;
   border-bottom: 1px solid var(--line);
-  background: #fafbf9;
+  background: var(--surface-soft);
 }
 .project-bar label { display: grid; gap: 5px; min-width: 0; }
 .project-bar label > span, .field > span {
-  color: #65716b;
+  color: var(--muted);
   font-size: 11px;
   font-weight: 760;
   letter-spacing: .035em;
@@ -110,7 +110,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
   padding: 0 11px;
   border: 1px solid var(--line-strong);
   border-radius: 7px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
 }
 .project-actions { display: flex; gap: 8px; }
@@ -123,20 +123,20 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
   align-items: center;
   justify-content: center;
   gap: 12px;
-  border: 1px solid transparent;
+  border: 1px solid var(--line-strong);
   border-radius: 7px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   font-weight: 720;
   white-space: nowrap;
   transition: transform .15s ease, background-color .15s ease, border-color .15s ease;
 }
-.button:hover:not(:disabled) { transform: translateY(-1px); }
-.button.primary { border-color: var(--forest); background: var(--forest); color: #fff; box-shadow: 0 7px 18px rgba(31, 96, 72, .16); }
+.button:hover:not(:disabled) { transform: translateY(-1px); background: var(--surface-soft); }
+.button.primary { border-color: var(--forest); background: var(--forest); color: #fff; box-shadow: 0 7px 18px rgba(52, 200, 117, .16); }
 .button.primary:hover:not(:disabled) { background: var(--forest-dark); }
-.button.secondary { border-color: var(--line-strong); color: var(--ink-soft); }
-.button.secondary:hover:not(:disabled) { border-color: #9eaaa3; background: #f8faf8; }
-.button.dark { border-color: var(--ink); background: var(--ink); color: #fff; }
+.button.secondary { border-color: var(--line-strong); color: var(--ink-soft); background: var(--surface); }
+.button.secondary:hover:not(:disabled) { border-color: var(--accent); background: var(--surface-soft); }
+.button.dark { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 .button.download { border-color: #d89032; background: #f2b35d; color: #34210d; font-size: 12px; letter-spacing: .025em; }
 .button.download:hover:not(:disabled) { background: #e9a344; }
 .button.large { min-height: 50px; padding: 0 21px; }
@@ -183,7 +183,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
   font-weight: 650;
   animation: toast-in .2s ease-out;
 }
-.global-error { margin: 14px auto 0; width: min(1500px, calc(100% - 40px)); padding: 12px 15px; display: flex; align-items: center; gap: 12px; border: 1px solid #e4b8b4; border-left: 4px solid var(--danger); border-radius: 7px; background: var(--danger-pale); color: #76332e; }
+.global-error { margin: 14px auto 0; width: min(1500px, calc(100% - 40px)); padding: 12px 15px; display: flex; align-items: center; gap: 12px; border: 1px solid rgba(240, 101, 101, 0.3); border-left: 4px solid var(--danger); border-radius: 7px; background: var(--danger-pale); color: var(--danger); }
 .global-error .button { margin-left: auto; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } }
 
@@ -208,8 +208,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
 }
 .stale-banner span, .error-message span { line-height: 1.45; }
 .stale-banner .button { margin-left: auto; }
-.stale-banner.danger { border-color: #e4b8b4; border-left-color: var(--danger); background: var(--danger-pale); color: #6f332e; }
-.error-message { align-items: flex-start; flex-direction: column; gap: 4px; border-color: #e4b8b4; border-left-color: var(--danger); background: var(--danger-pale); color: #76332e; }
+.stale-banner.danger { border-color: rgba(240, 101, 101, 0.3); border-left-color: var(--danger); background: var(--danger-pale); color: var(--danger); }
+.error-message { align-items: flex-start; flex-direction: column; gap: 4px; border-color: rgba(240, 101, 101, 0.3); border-left-color: var(--danger); background: var(--danger-pale); color: var(--danger); }
 
 .input-grid { margin-top: 28px; display: grid; grid-template-columns: 1.2fr .8fr; gap: 18px; }
 .form-card, .parts-card, .drawing-card, .rationale-card, .data-card, .analysis-card, .decision-card {
