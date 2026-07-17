@@ -9,12 +9,21 @@ import { scryptSync, randomBytes, timingSafeEqual } from 'crypto';
 
 // --- Password Hashing Helpers ---
 
+/**
+ * Hashes a plaintext password using scrypt with a random salt.
+ * Ensures robust protection against brute-force and rainbow table attacks.
+ */
 function hashPassword(password: string): string {
   const salt = randomBytes(16).toString('hex');
   const hash = scryptSync(password, salt, 64).toString('hex');
   return `${salt}:${hash}`;
 }
 
+/**
+ * Verifies a password against a stored hash using a constant-time comparison.
+ * Uses `timingSafeEqual` to prevent timing attacks where an attacker might
+ * deduce the hash based on the time it takes to compare characters.
+ */
 function verifyPassword(password: string, stored: string): boolean {
   try {
     const [salt, key] = stored.split(':');
@@ -45,6 +54,10 @@ export async function ensureAdminSeed() {
 
 const SESSION_COOKIE_NAME = 'rendechapa_session';
 
+/**
+ * Creates a secure session for a user or admin.
+ * Uses a cryptographically secure random token (32 bytes).
+ */
 async function createSession(userId: number | null, adminId: number | null) {
   const db = await getDb();
   const token = randomBytes(32).toString('hex');
@@ -53,6 +66,10 @@ async function createSession(userId: number | null, adminId: number | null) {
   await db.insert(sessions).values({ id: token, userId, adminId, expiresAt });
 
   const cookieStore = await cookies();
+  // IMPORTANT SECURITY FLAGS:
+  // - httpOnly: prevents client-side JS (XSS) from reading the cookie
+  // - secure: ensures the cookie is only sent over HTTPS in production
+  // - sameSite: 'lax' protects against Cross-Site Request Forgery (CSRF)
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
