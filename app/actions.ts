@@ -101,7 +101,7 @@ async function createSession(userId: number | null, adminId: number | null) {
   // - sameSite: 'lax' protects against Cross-Site Request Forgery (CSRF)
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure: false, // Set to false to support local HTTP environments and prevent local session dropouts
     sameSite: 'lax',
     expires: new Date(expiresAt),
     path: '/',
