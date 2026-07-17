@@ -15,7 +15,6 @@ export default function DashboardPage() {
   const router = useRouter();
   const [session, setSession] = useState<SessionUser | null>(null);
   const [loading, setLoading] = useState(true);
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
 
   useEffect(() => {
     (async () => {
@@ -45,7 +44,7 @@ export default function DashboardPage() {
         <div style={{ width: 40, height: 40, border: '3px solid var(--border)', borderTopColor: 'var(--accent)', borderRadius: '50%', margin: '0 auto 16px', animation: 'spin 1s linear infinite' }} />
         <p style={{ color: 'var(--text-muted)', fontFamily: 'system-ui' }}>Carregando...</p>
       </div>
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } } :root { --bg: #f2f3ef; --border: #dce2de; --accent: #1f6048; --text-muted: #68756e; }`}</style>
+      <style>{`@keyframes spin { to { transform: rotate(360deg); } } :root { --bg: #0c0f17; --border: #1e2d4a; --accent: #34c875; --text-muted: #5a7aaa; }`}</style>
     </div>
   );
 
@@ -54,24 +53,12 @@ export default function DashboardPage() {
   const isAdmin = session.type === 'companyadmin';
 
   return (
-    <div className={`theme-${theme}`} style={{ minHeight: '100vh', background: 'var(--bg)', fontFamily: "'Inter', system-ui, sans-serif", color: 'var(--text-main)', transition: 'background 0.3s' }}>
+    <div className="theme-dark" style={{ minHeight: '100vh', background: 'var(--bg)', fontFamily: "'Inter', system-ui, sans-serif", color: 'var(--text-main)' }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
         * { box-sizing: border-box; margin: 0; padding: 0; }
         
-        .theme-light {
-          --bg: #f2f3ef;
-          --card: #ffffff;
-          --border: #dce2de;
-          --text-main: #17241f;
-          --text-muted: #68756e;
-          --text-highlight: #17241f;
-          --header-border: #c8d1cb;
-          --accent: #1f6048;
-          --card-hover: #f8f9f6;
-          --banner-bg: #e7f0eb;
-          --banner-border: #c8d1cb;
-        }
+
 
         .theme-dark {
           --bg: #0c0f17;
@@ -107,9 +94,6 @@ export default function DashboardPage() {
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <button onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} className="btn" style={{ background: 'transparent', border: '1px solid var(--border)', color: 'var(--text-main)', fontSize: 16, padding: '4px 10px' }} title="Alternar Tema">
-            {theme === 'light' ? '🌙' : '☀️'}
-          </button>
           <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>Olá, <strong style={{ color: 'var(--text-main)' }}>{session.user.name}</strong></span>
           {isAdmin && (
             <span className="tag" style={{ background: 'var(--border)', color: 'var(--text-main)' }}>Admin da Empresa</span>

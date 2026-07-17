@@ -161,19 +161,6 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div style={{
-          marginTop: '28px',
-          textAlign: 'center',
-          fontSize: '13px',
-          color: 'var(--muted)',
-          borderTop: '1px solid var(--line)',
-          paddingTop: '20px'
-        }}>
-          Ainda não tem conta?{' '}
-          <Link href="/register" style={{ color: 'var(--forest)', fontWeight: 700, textDecoration: 'none' }}>
-            Cadastre sua Empresa
-          </Link>
-        </div>
       </div>
     </div>
   );
