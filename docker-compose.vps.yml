@@ -1,0 +1,13 @@
+# Complemento exclusivo da VPS compartilhada.
+# Conecta o serviço ao proxy Caddy já existente sem alterar os containers
+# ou as rotas do Engrena.
+services:
+  web:
+    networks:
+      - default
+      - edge
+
+networks:
+  edge:
+    external: true
+    name: ${RENDECHAPA_EDGE_NETWORK:-engrena_edge}

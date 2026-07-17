@@ -48,6 +48,16 @@ Para atualizar uma versão já instalada:
 
 ```bash
 docker compose -p rendechapa up -d --build
+
+### VPS compartilhada com o proxy Caddy
+
+Quando a VPS já possui o Caddy no Docker (como na infraestrutura atual), use
+também o complemento `docker-compose.vps.yml`. Ele conecta somente o serviço
+RendeChapa à rede externa do proxy, sem alterar os containers existentes:
+
+```bash
+docker compose -p rendechapa -f docker-compose.yml -f docker-compose.vps.yml up -d --build
+```
 ```
 
 ## Executar sem Docker
