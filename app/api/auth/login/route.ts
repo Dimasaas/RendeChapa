@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     if (user.status === "blocked") return NextResponse.json({ error: "Seu acesso foi bloqueado. Fale com o suporte." }, { status: 403 });
 
     const token = await createSession(String(user.id), request.headers.get("x-forwarded-for")?.split(",")[0], request.headers.get("user-agent") || undefined);
-    await sql`UPDATE users SET last_login_at = now(), updated_at = now() WHERE id = ${user.id}`;
+    await sql`UPDATE users SET last_login_at = now(), updated_at = now() WHERE id = ${String(user.id)}`;
     const response = NextResponse.json({ ok: true });
     response.cookies.set(sessionCookie(token));
     return response;

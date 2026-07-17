@@ -1,8 +1,16 @@
-import postgres, { type Sql } from "postgres";
+import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import { hashPassword, normalizeEmail } from "./security";
 
+type SqlValue = string | number | boolean | Date | null | undefined;
+type SqlClient = {
+  (strings: TemplateStringsArray, ...values: SqlValue[]): Promise<Record<string, unknown>[]>;
+  begin<T>(callback: (transaction: SqlClient) => Promise<T>): Promise<T>;
+  json(value: unknown): string;
+};
+
 declare global {
-  var rendechapaSql: Sql | undefined;
+  var rendechapaPool: Pool | undefined;
+  var rendechapaSql: SqlClient | undefined;
   var rendechapaDbReady: Promise<void> | undefined;
 }
 
@@ -20,17 +28,48 @@ export type AppUser = {
   createdAt: Date;
 };
 
+function camelCaseRow(row: QueryResultRow) {
+  return Object.fromEntries(Object.entries(row).map(([key, value]) => [key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()), value]));
+}
+
+function createSqlClient(executor: Pool | PoolClient): SqlClient {
+  const query = (async (strings: TemplateStringsArray, ...values: SqlValue[]) => {
+    let text = strings[0];
+    for (let index = 0; index < values.length; index += 1) text += `$${index + 1}${strings[index + 1]}`;
+    const result = await executor.query(text, values);
+    return result.rows.map(camelCaseRow);
+  }) as SqlClient;
+  query.json = (value: unknown) => JSON.stringify(value);
+  query.begin = async <T,>(callback: (transaction: SqlClient) => Promise<T>) => {
+    if (!(executor instanceof Pool)) throw new Error("Nested transactions are not supported.");
+    const connection = await executor.connect();
+    try {
+      await connection.query("BEGIN");
+      const result = await callback(createSqlClient(connection));
+      await connection.query("COMMIT");
+      return result;
+    } catch (error) {
+      await connection.query("ROLLBACK");
+      throw error;
+    } finally {
+      connection.release();
+    }
+  };
+  return query;
+}
+
 function client() {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error("DATABASE_URL não configurada.");
-  if (!globalThis.rendechapaSql) {
-    globalThis.rendechapaSql = postgres(databaseUrl, {
+  if (!globalThis.rendechapaPool) {
+    globalThis.rendechapaPool = new Pool({
+      connectionString: databaseUrl,
       max: 10,
-      idle_timeout: 20,
-      connect_timeout: 10,
-      transform: postgres.camel,
+      idleTimeoutMillis: 20_000,
+      connectionTimeoutMillis: 10_000,
     });
   }
+  if (!globalThis.rendechapaSql) globalThis.rendechapaSql = createSqlClient(globalThis.rendechapaPool);
   return globalThis.rendechapaSql;
 }
 
