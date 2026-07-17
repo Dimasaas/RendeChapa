@@ -156,3 +156,30 @@ BAIXA PRIORIDADE / POLIMENTO
 - Validacoes executadas nesta entrega: npm test, npm run lint e teste HTTP do servidor standalone.
 
 FIM DA DOCUMENTACAO.
+======================================================================
+ATUALIZAÇÃO — CONTAS, LANDING PAGE E SUPERADMIN (17/07/2026)
+======================================================================
+
+O produto agora possui uma landing page pública e separa o acesso por rotas:
+
+- /                     Landing page
+- /entrar               Login
+- /criar-conta          Registro com confirmação de e-mail
+- /recuperar-senha      Solicitação de recuperação
+- /redefinir-senha      Nova senha por token descartável
+- /verificar-email      Confirmação da conta
+- /painel               Painel autenticado do usuário
+- /admin                Painel exclusivo do superadmin
+- /ferramenta           Otimizador autenticado
+
+O Docker Compose inclui um PostgreSQL exclusivo do RendeChapa. Contas,
+sessões, tokens e auditoria administrativa ficam no banco. Os projetos do
+otimizador ainda são salvos em localStorage.
+
+O painel superadmin permite criar contas com convite, bloquear/desbloquear,
+alterar permissões e excluir usuários. Há proteções contra autoexclusão,
+autobloqueio e remoção do último superadmin.
+
+As variáveis necessárias estão documentadas em .env.example. As senhas reais
+nunca devem ser adicionadas ao Git. O e-mail transacional usa a conta
+comercial@rendechapa.com.br via SMTP da Hostinger.

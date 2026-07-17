@@ -1,0 +1,109 @@
+import { NextResponse } from "next/server";
+import { requireRole } from "../../../lib/auth";
+import { issueAccountToken } from "../../../lib/account-tokens";
+import { ensureDatabase, getSql, type UserRole, type UserStatus } from "../../../lib/database";
+import { sendAccountInviteEmail } from "../../../lib/mail";
+import { hashPassword, normalizeEmail, createToken } from "../../../lib/security";
+
+export async function GET() {
+  try {
+    await requireRole(["superadmin"]);
+    await ensureDatabase();
+    const sql = getSql();
+    const [users, totals] = await Promise.all([
+      sql`SELECT id, name, email, role, status, email_verified_at, last_login_at, created_at FROM users ORDER BY created_at DESC`,
+      sql`SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'active')::int AS active, count(*) FILTER (WHERE status = 'blocked')::int AS blocked, count(*) FILTER (WHERE created_at >= date_trunc('month', now()))::int AS new_this_month FROM users`,
+    ]);
+    return NextResponse.json({ users, totals: totals[0] });
+  } catch {
+    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 403 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const actor = await requireRole(["superadmin"]);
+    const body = await request.json() as { name?: string; email?: string; role?: UserRole };
+    const name = body.name?.trim() || "";
+    const email = normalizeEmail(body.email || "");
+    const role: UserRole = ["user", "admin", "superadmin"].includes(body.role || "") ? body.role! : "user";
+    if (name.length < 2 || !/^\S+@\S+\.\S+$/.test(email)) return NextResponse.json({ error: "Preencha nome e e-mail válidos." }, { status: 400 });
+    await ensureDatabase();
+    const sql = getSql();
+    if ((await sql`SELECT id FROM users WHERE email = ${email}`).length) return NextResponse.json({ error: "Já existe uma conta com este e-mail." }, { status: 409 });
+    const placeholderHash = await hashPassword(createToken());
+    const rows = await sql`
+      INSERT INTO users (name, email, password_hash, role, status)
+      VALUES (${name}, ${email}, ${placeholderHash}, ${role}, 'pending')
+      RETURNING id
+    `;
+    const userId = String(rows[0].id);
+    const token = await issueAccountToken(userId, "reset_password", 48);
+    const actionUrl = `${new URL(request.url).origin}/redefinir-senha?token=${encodeURIComponent(token)}`;
+    const emailSent = await sendAccountInviteEmail({ to: email, name, actionUrl });
+    await sql`INSERT INTO audit_logs (actor_user_id, action, target_user_id, metadata) VALUES (${actor.id}, 'user.created', ${userId}, ${sql.json({ email, role, emailSent })})`;
+    return NextResponse.json({ ok: true, emailSent, message: emailSent ? "Conta criada e convite enviado." : "Conta criada. Configure o SMTP para enviar o convite." }, { status: 201 });
+  } catch (error) {
+    console.error("admin_create_user_error", error);
+    return NextResponse.json({ error: "Não foi possível criar a conta." }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const actor = await requireRole(["superadmin"]);
+    const body = await request.json() as { userId?: string; status?: UserStatus; role?: UserRole };
+    if (!body.userId) return NextResponse.json({ error: "Usuário inválido." }, { status: 400 });
+    const userId = body.userId;
+    if (userId === actor.id && (body.status === "blocked" || (body.role && body.role !== "superadmin"))) {
+      return NextResponse.json({ error: "Você não pode bloquear ou rebaixar sua própria conta." }, { status: 400 });
+    }
+    await ensureDatabase();
+    const sql = getSql();
+    const target = await sql`SELECT role FROM users WHERE id = ${userId} LIMIT 1`;
+    if (!target.length) return NextResponse.json({ error: "Conta não encontrada." }, { status: 404 });
+    if (target[0].role === "superadmin" && body.role && body.role !== "superadmin") {
+      const count = await sql`SELECT count(*)::int AS total FROM users WHERE role = 'superadmin' AND status <> 'blocked'`;
+      if (Number(count[0].total) <= 1) return NextResponse.json({ error: "É necessário manter pelo menos um superadmin ativo." }, { status: 400 });
+    }
+    const status: UserStatus | null = body.status && ["pending", "active", "blocked"].includes(body.status) ? body.status : null;
+    const role: UserRole | null = body.role && ["user", "admin", "superadmin"].includes(body.role) ? body.role : null;
+    if (!status && !role) return NextResponse.json({ error: "Nenhuma alteração válida." }, { status: 400 });
+    await sql.begin(async (transaction) => {
+      if (status) await transaction`UPDATE users SET status = ${status}, updated_at = now() WHERE id = ${userId}`;
+      if (role) await transaction`UPDATE users SET role = ${role}, updated_at = now() WHERE id = ${userId}`;
+      if (status === "blocked") await transaction`DELETE FROM sessions WHERE user_id = ${userId}`;
+      await transaction`INSERT INTO audit_logs (actor_user_id, action, target_user_id, metadata) VALUES (${actor.id}, 'user.updated', ${userId}, ${transaction.json({ status, role })})`;
+    });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("admin_update_user_error", error);
+    return NextResponse.json({ error: "Não foi possível atualizar a conta." }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const actor = await requireRole(["superadmin"]);
+    const body = await request.json() as { userId?: string };
+    if (!body.userId) return NextResponse.json({ error: "Usuário inválido." }, { status: 400 });
+    const userId = body.userId;
+    if (userId === actor.id) return NextResponse.json({ error: "Você não pode excluir sua própria conta." }, { status: 400 });
+    await ensureDatabase();
+    const sql = getSql();
+    const target = await sql`SELECT role, email FROM users WHERE id = ${userId} LIMIT 1`;
+    if (!target.length) return NextResponse.json({ error: "Conta não encontrada." }, { status: 404 });
+    if (target[0].role === "superadmin") {
+      const count = await sql`SELECT count(*)::int AS total FROM users WHERE role = 'superadmin'`;
+      if (Number(count[0].total) <= 1) return NextResponse.json({ error: "O último superadmin não pode ser excluído." }, { status: 400 });
+    }
+    await sql.begin(async (transaction) => {
+      await transaction`INSERT INTO audit_logs (actor_user_id, action, metadata) VALUES (${actor.id}, 'user.deleted', ${transaction.json({ deletedUserId: userId, email: target[0].email })})`;
+      await transaction`DELETE FROM users WHERE id = ${userId}`;
+    });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("admin_delete_user_error", error);
+    return NextResponse.json({ error: "Não foi possível excluir a conta." }, { status: 500 });
+  }
+}

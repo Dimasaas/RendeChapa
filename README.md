@@ -1,41 +1,52 @@
 # RendeChapa
 
-RendeChapa é uma ferramenta web para criar planos técnicos de corte de chapas para marcenaria. O sistema considera dimensões da chapa, refilo, espessura da serra, rotação permitida e quantidades para encontrar uma disposição válida com bom aproveitamento.
+RendeChapa é uma aplicação web para criar planos técnicos de corte de chapas para marcenaria. O produto reúne landing page, contas protegidas, painel do cliente, painel superadmin e o otimizador técnico.
 
 ## Recursos
 
-- otimização de múltiplas chapas com rotação controlada;
-- coordenadas absolutas e regulagens locais de corte;
-- sequência guilhotinada com compensação da espessura da lâmina;
-- visualização técnica em escala proporcional;
-- exportação do projeto em PNG e CSV;
-- estimativa de material, comprimento de corte e custo;
-- projetos salvos localmente no navegador.
+- landing page pública em `/`;
+- cadastro, confirmação de e-mail, login e recuperação de senha;
+- sessões persistentes e senhas protegidas com scrypt;
+- painel do cliente em `/painel`;
+- painel superadmin em `/admin`, com criação, bloqueio, desbloqueio, alteração de perfil e exclusão de contas;
+- convites de conta e mensagens transacionais enviados por `comercial@rendechapa.com.br`;
+- otimizador protegido em `/ferramenta`;
+- rotação controlada, cortes guilhotinados, compensação da serra e visualização técnica;
+- exportação do projeto em PNG e CSV.
 
-## Executar localmente
+## Desenvolvimento local
 
-Requer Node.js `>=22.13.0`.
+Requer Node.js `>=22.13.0` e PostgreSQL. Copie `.env.example` para `.env`, preencha as senhas e execute:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Validação completa:
+Com Docker, o banco e a aplicação sobem juntos:
 
 ```bash
-npm test
-npm run lint
+docker compose -p rendechapa up -d --build
 ```
 
-## VPS e Docker
+Validação:
 
-O projeto está preparado para `rendechapa.com.br` em uma VPS com Docker, em um slot isolado para não interferir com outros sites hospedados no mesmo servidor. Consulte [DEPLOY_VPS.md](DEPLOY_VPS.md).
+```bash
+npm run build
+npm test
+npx tsc --noEmit
+```
 
-## Observação de produção
+## Produção
 
-O desenho é uma representação proporcional. Para fabricação, use as cotas, coordenadas e regulagens numéricas geradas pelo sistema, confirme as configurações da máquina e faça uma conferência operacional antes do primeiro corte.
+O projeto está preparado para `rendechapa.com.br` em uma VPS com Docker, PostgreSQL próprio e conexão à rede compartilhada do Caddy. Consulte [DEPLOY_VPS.md](DEPLOY_VPS.md).
+
+Os projetos do otimizador ainda são armazenados no navegador de cada usuário. Contas, sessões, tokens e auditoria administrativa ficam no PostgreSQL.
+
+## Segurança operacional
+
+Nunca envie `.env`, senhas do banco, senha de superadmin ou senha SMTP ao Git. Mantenha backup do volume `rendechapa_db_data` e altere as credenciais iniciais antes de publicar.
 
 ## Licença
 
-Nenhuma licença de uso ou redistribuição foi concedida neste repositório. Todos os direitos permanecem reservados ao proprietário do projeto.
+Nenhuma licença de uso ou redistribuição foi concedida. Todos os direitos permanecem reservados ao proprietário do projeto.

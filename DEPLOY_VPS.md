@@ -1,98 +1,72 @@
 # RendeChapa na VPS
 
-Este projeto está preparado para ser executado em uma VPS Linux com Docker. Não há banco de dados, credenciais ou variáveis obrigatórias: os projetos ficam salvos somente no navegador de cada usuário.
+O RendeChapa usa dois contêineres isolados: a aplicação web e um PostgreSQL exclusivo. O proxy Caddy continua sendo compartilhado com a VPS, mas os dados e a rede interna do projeto são independentes do Engrena.
 
-## Requisitos da VPS
+## 1. Configurar os segredos
 
-- Ubuntu 22.04+ ou outra distribuição Linux com Docker Engine e Docker Compose Plugin;
-- porta 80/443 liberada no firewall para o proxy reverso;
-- pelo menos 1 GB de RAM para compilar a imagem na própria VPS. Para menos memória, construa a imagem em outra máquina e envie-a ao servidor.
-
-## Subir com Docker
-
-1. Copie o projeto para a VPS.
-2. Na pasta do projeto, escolha a porta externa em `.env` (opcional):
-
-   ```bash
-   cp .env.example .env
-   ```
-
-3. Inicie o serviço:
-
-   ```bash
-   docker compose -p rendechapa up -d --build
-   ```
-
-4. Verifique o serviço:
-
-   ```bash
-   docker compose -p rendechapa ps
-   curl http://127.0.0.1:3101
-   ```
-
-5. Configure o domínio planejado `rendechapa.com.br`:
-
-   - crie um registro DNS `A` para `rendechapa.com.br` apontando para o IP público da VPS;
-   - crie outro registro `A` para `www.rendechapa.com.br` apontando para o mesmo IP;
-   - copie `deploy/nginx-rendechapa.com.br.conf` para `/etc/nginx/sites-available/rendechapa.com.br`;
-   - habilite o arquivo com um link em `/etc/nginx/sites-enabled/` e recarregue o Nginx;
-   - depois que o DNS estiver propagado, emita o HTTPS com Certbot:
-
-     ```bash
-     sudo certbot --nginx -d rendechapa.com.br -d www.rendechapa.com.br
-     ```
-
-   O arquivo Nginx encaminha o tráfego HTTPS/HTTP ao RendeChapa no slot isolado `http://127.0.0.1:3101`. Isso evita alterar ou disputar a porta usada pelo `engrena.online`.
-
-Para atualizar uma versão já instalada:
+Na pasta `/opt/rendechapa`, crie `.env` a partir do exemplo:
 
 ```bash
-docker compose -p rendechapa up -d --build
+cp .env.example .env
+chmod 600 .env
+```
 
-### VPS compartilhada com o proxy Caddy
+Preencha obrigatoriamente:
 
-Quando a VPS já possui o Caddy no Docker (como na infraestrutura atual), use
-também o complemento `docker-compose.vps.yml`. Ele conecta somente o serviço
-RendeChapa à rede externa do proxy, sem alterar os containers existentes:
+- `POSTGRES_PASSWORD`: senha longa e aleatória do banco;
+- `SUPERADMIN_EMAIL`: normalmente `comercial@rendechapa.com.br`;
+- `SUPERADMIN_PASSWORD`: senha inicial forte para o painel superadmin;
+- `SMTP_PASSWORD`: senha da caixa `comercial@rendechapa.com.br` na Hostinger.
+
+O SMTP está preparado para `smtp.hostinger.com`, SSL, porta `465`. Nenhum segredo deve ser commitado no Git.
+
+## 2. Subir na VPS atual
+
+Use o complemento de rede do Caddy:
 
 ```bash
 docker compose -p rendechapa -f docker-compose.yml -f docker-compose.vps.yml up -d --build
 ```
-```
 
-## Executar sem Docker
+O banco é criado automaticamente e a conta superadmin é semeada na primeira inicialização quando `SUPERADMIN_PASSWORD` está preenchida.
 
-É necessário Node.js 22.13 ou superior.
-
-```bash
-npm ci
-npm run build
-PORT=3000 HOST=0.0.0.0 npm start
-```
-
-O servidor Node gerado fica em `dist/standalone/server.js`. O comando `npm run start:vinext` continua disponível como alternativa de teste do runtime vinext.
-
-## Executar em localhost
-
-Para desenvolvimento com atualização automática:
+## 3. Verificar
 
 ```bash
-npm install
-npm run dev
+docker compose -p rendechapa -f docker-compose.yml -f docker-compose.vps.yml ps
+curl -I http://127.0.0.1:3101
 ```
 
-Para testar a mesma saída de produção que será usada na VPS:
+Verifique no navegador:
+
+- `/` — landing page;
+- `/criar-conta` — registro e confirmação;
+- `/entrar` — login;
+- `/recuperar-senha` — recuperação por e-mail;
+- `/painel` — área autenticada;
+- `/admin` — painel exclusivo do superadmin;
+- `/ferramenta` — otimizador autenticado.
+
+## 4. Atualizar
 
 ```bash
-npm run build
-npm start
+git pull
+docker compose -p rendechapa -f docker-compose.yml -f docker-compose.vps.yml up -d --build
 ```
 
-Abra `http://localhost:3000`.
+## 5. Backup do banco
 
-## Limites atuais de infraestrutura
+Exemplo de backup lógico:
 
-- Não há autenticação, banco de dados ou armazenamento compartilhado.
-- Projetos salvos são armazenados via `localStorage`: cada navegador/dispositivo possui sua própria lista.
-- O projeto ainda inclui os arquivos de Sites/Cloudflare para manter compatibilidade com a publicação atual. Eles não são necessários para Docker/VPS.
-- O runtime `vinext` é experimental; antes de um lançamento comercial amplo, mantenha monitoramento, backups do repositório e um ambiente de homologação.
+```bash
+docker compose -p rendechapa exec -T db pg_dump -U rendechapa rendechapa > rendechapa-backup.sql
+```
+
+Para restaurar, valide primeiro o arquivo e use uma janela de manutenção. Não remova o volume `rendechapa_db_data` durante atualizações normais.
+
+## Observações
+
+- Bloquear um usuário encerra as sessões dele imediatamente.
+- Tokens de confirmação e recuperação são de uso único e expiram.
+- O último superadmin não pode ser rebaixado ou excluído.
+- Projetos do otimizador continuam em `localStorage`; a migração para projetos sincronizados é uma evolução separada.

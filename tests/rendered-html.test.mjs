@@ -19,15 +19,16 @@ test("server renders the production application and metadata", async () => {
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
   const html = await response.text();
-  assert.match(html, /RendeChapa \| Plano de corte profissional/);
+  assert.match(html, /RendeChapa \| Faça a chapa render/);
   assert.match(html, /RendeChapa/);
-  assert.match(html, /Gerando plano técnico/);
+  assert.match(html, /Antes do primeiro corte/);
+  assert.match(html, /Criar plano de corte/);
   assert.match(html, /\/og\.png/);
 });
 
 test("production UI keeps the precision and stale-result safeguards", async () => {
   const [page, canvas, optimizer] = await Promise.all([
-    readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/optimizer-app.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/technical-canvas.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/optimizer.ts", import.meta.url), "utf8"),
   ]);
