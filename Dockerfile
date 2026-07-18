@@ -4,6 +4,9 @@
 FROM node:22-bookworm-slim AS builder
 WORKDIR /app
 
+ARG NEXT_PUBLIC_MERCADO_PAGO_PUBLIC_KEY
+ENV NEXT_PUBLIC_MERCADO_PAGO_PUBLIC_KEY=${NEXT_PUBLIC_MERCADO_PAGO_PUBLIC_KEY}
+
 COPY package.json package-lock.json ./
 RUN npm ci
 

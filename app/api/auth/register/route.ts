@@ -3,6 +3,7 @@ import { issueAccountToken } from "../../../lib/account-tokens";
 import { ensureDatabase, getSql } from "../../../lib/database";
 import { sendVerificationEmail } from "../../../lib/mail";
 import { hashPassword, normalizeEmail, validatePassword } from "../../../lib/security";
+import { getAppBaseUrl } from "../../../lib/billing";
 
 export async function POST(request: Request) {
   try {
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
       RETURNING id
     `;
     const token = await issueAccountToken(String(inserted[0].id), "verify_email", 24);
-    const actionUrl = `${new URL(request.url).origin}/verificar-email?token=${encodeURIComponent(token)}`;
+    const actionUrl = `${getAppBaseUrl()}/verificar-email?token=${encodeURIComponent(token)}`;
     const emailSent = await sendVerificationEmail({ to: email, name, actionUrl });
     return NextResponse.json({
       ok: true,

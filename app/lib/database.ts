@@ -2,7 +2,7 @@ import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import { hashPassword, normalizeEmail } from "./security";
 
 type SqlValue = string | number | boolean | Date | null | undefined;
-type SqlClient = {
+export type SqlClient = {
   (strings: TemplateStringsArray, ...values: SqlValue[]): Promise<Record<string, unknown>[]>;
   begin<T>(callback: (transaction: SqlClient) => Promise<T>): Promise<T>;
   json(value: unknown): string;
@@ -25,6 +25,7 @@ export type AppUser = {
   status: UserStatus;
   emailVerifiedAt: Date | null;
   lastLoginAt: Date | null;
+  accessExpiresAt: Date | null;
   createdAt: Date;
 };
 
@@ -90,10 +91,12 @@ async function initialize() {
       status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'blocked')),
       email_verified_at timestamptz,
       last_login_at timestamptz,
+      access_expires_at timestamptz,
       created_at timestamptz NOT NULL DEFAULT now(),
       updated_at timestamptz NOT NULL DEFAULT now()
     )
   `;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS access_expires_at timestamptz`;
   await sql`
     CREATE TABLE IF NOT EXISTS sessions (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -126,10 +129,85 @@ async function initialize() {
       created_at timestamptz NOT NULL DEFAULT now()
     )
   `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS billing_orders (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+      amount_cents integer NOT NULL CHECK (amount_cents > 0),
+      currency text NOT NULL CHECK (currency = 'BRL'),
+      duration_days integer NOT NULL CHECK (duration_days > 0),
+      status text NOT NULL DEFAULT 'created' CHECK (status IN (
+        'created', 'preference_created', 'pending', 'approved', 'authorized',
+        'in_process', 'in_mediation', 'rejected', 'cancelled', 'expired',
+        'refunded', 'charged_back', 'error', 'quarantined'
+      )),
+      external_reference text NOT NULL UNIQUE,
+      provider_preference_id text UNIQUE,
+      checkout_url text,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS billing_payments (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      order_id uuid NOT NULL REFERENCES billing_orders(id) ON DELETE RESTRICT,
+      provider_payment_id text NOT NULL UNIQUE,
+      status text NOT NULL CHECK (status IN (
+        'pending', 'approved', 'authorized', 'in_process', 'in_mediation',
+        'rejected', 'cancelled', 'refunded', 'charged_back', 'quarantined'
+      )),
+      status_detail text,
+      amount_cents integer NOT NULL,
+      currency text NOT NULL,
+      collector_id text,
+      live_mode boolean,
+      approved_at timestamptz,
+      raw_payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS access_grants (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+      order_id uuid NOT NULL UNIQUE REFERENCES billing_orders(id) ON DELETE RESTRICT,
+      payment_id uuid NOT NULL UNIQUE REFERENCES billing_payments(id) ON DELETE RESTRICT,
+      starts_at timestamptz NOT NULL,
+      ends_at timestamptz NOT NULL,
+      revoked_at timestamptz,
+      revocation_reason text,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      CHECK (ends_at > starts_at)
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS webhook_events (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      provider text NOT NULL DEFAULT 'mercado_pago',
+      deduplication_key text NOT NULL UNIQUE,
+      provider_event_id text,
+      resource_id text NOT NULL,
+      event_type text NOT NULL,
+      payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+      attempts integer NOT NULL DEFAULT 0,
+      processed_at timestamptz,
+      last_error text,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )
+  `;
   await sql`CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON sessions(user_id)`;
   await sql`CREATE INDEX IF NOT EXISTS sessions_expires_at_idx ON sessions(expires_at)`;
   await sql`CREATE INDEX IF NOT EXISTS account_tokens_lookup_idx ON account_tokens(token_hash, type)`;
   await sql`CREATE INDEX IF NOT EXISTS users_created_at_idx ON users(created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS billing_orders_user_id_idx ON billing_orders(user_id, created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS billing_orders_status_idx ON billing_orders(status, updated_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS billing_payments_order_id_idx ON billing_payments(order_id, created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS access_grants_user_id_idx ON access_grants(user_id, ends_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS webhook_events_pending_idx ON webhook_events(processed_at, created_at)`;
 
   const adminEmail = normalizeEmail(process.env.SUPERADMIN_EMAIL || "comercial@rendechapa.com.br");
   const adminPassword = process.env.SUPERADMIN_PASSWORD;
@@ -159,6 +237,7 @@ export function toAppUser(row: Record<string, unknown>): AppUser {
     status: row.status as UserStatus,
     emailVerifiedAt: row.emailVerifiedAt ? new Date(String(row.emailVerifiedAt)) : null,
     lastLoginAt: row.lastLoginAt ? new Date(String(row.lastLoginAt)) : null,
+    accessExpiresAt: row.accessExpiresAt ? new Date(String(row.accessExpiresAt)) : null,
     createdAt: new Date(String(row.createdAt)),
   };
 }

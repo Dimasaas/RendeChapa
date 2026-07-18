@@ -30,7 +30,7 @@ export async function getCurrentUser(): Promise<AppUser | null> {
   if (!token || !process.env.DATABASE_URL) return null;
   await ensureDatabase();
   const rows = await getSql()`
-    SELECT u.id, u.name, u.email, u.role, u.status, u.email_verified_at, u.last_login_at, u.created_at
+    SELECT u.id, u.name, u.email, u.role, u.status, u.email_verified_at, u.last_login_at, u.access_expires_at, u.created_at
     FROM sessions s
     JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ${hashToken(token)} AND s.expires_at > now() AND u.status = 'active'
@@ -48,6 +48,22 @@ export async function requireUser(returnTo = "/painel") {
 export async function requireRole(roles: UserRole[], returnTo = "/admin") {
   const user = await requireUser(returnTo);
   if (!roles.includes(user.role)) redirect("/painel");
+  return user;
+}
+
+export function hasActiveAccess(user: AppUser) {
+  return user.role === "superadmin" || Boolean(user.accessExpiresAt && user.accessExpiresAt.getTime() > Date.now());
+}
+
+export function accessDaysRemaining(user: AppUser) {
+  if (user.role === "superadmin") return null;
+  if (!user.accessExpiresAt) return 0;
+  return Math.max(0, Math.ceil((user.accessExpiresAt.getTime() - Date.now()) / 86_400_000));
+}
+
+export async function requirePaidAccess(returnTo = "/ferramenta") {
+  const user = await requireUser(returnTo);
+  if (!hasActiveAccess(user)) redirect(`/assinar?retorno=${encodeURIComponent(returnTo)}`);
   return user;
 }
 

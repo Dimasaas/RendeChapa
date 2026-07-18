@@ -5,11 +5,14 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_MERCADO_PAGO_PUBLIC_KEY: ${NEXT_PUBLIC_MERCADO_PAGO_PUBLIC_KEY}
     restart: unless-stopped
     environment:
       NODE_ENV: production
       PORT: 3000
       HOST: 0.0.0.0
+      APP_BASE_URL: ${APP_BASE_URL:-https://rendechapa.com.br}
       DATABASE_URL: postgresql://rendechapa:${POSTGRES_PASSWORD}@db:5432/rendechapa
       SMTP_HOST: ${SMTP_HOST:-smtp.hostinger.com}
       SMTP_PORT: ${SMTP_PORT:-465}
@@ -19,6 +22,10 @@ services:
       SMTP_FROM: ${SMTP_FROM:-RendeChapa <comercial@rendechapa.com.br>}
       SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-comercial@rendechapa.com.br}
       SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD}
+      MERCADO_PAGO_ACCESS_TOKEN: ${MERCADO_PAGO_ACCESS_TOKEN}
+      MERCADO_PAGO_WEBHOOK_SECRET: ${MERCADO_PAGO_WEBHOOK_SECRET}
+      MERCADO_PAGO_COLLECTOR_ID: ${MERCADO_PAGO_COLLECTOR_ID}
+      MERCADO_PAGO_LIVE_MODE: ${MERCADO_PAGO_LIVE_MODE:-true}
     depends_on:
       db:
         condition: service_healthy

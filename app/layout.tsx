@@ -11,13 +11,20 @@ export async function generateMetadata(): Promise<Metadata> {
   const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "localhost:3000";
   const protocol = requestHeaders.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   const imageUrl = `${protocol}://${host}/og.png`;
-  const title = "RendeChapa | Faça a chapa render";
-  const description = "Plano de corte profissional para marcenaria, com otimização de chapas, rotação inteligente, custos e projeto técnico para produção.";
+  const title = "RendeChapa | Planejamento de corte para marcenaria";
+  const description = "Planeje o corte de chapas com rotação de peças, compensação da serra e projeto técnico. Acesso por 30 dias por R$ 49,90, sem renovação automática.";
+
   return {
     title,
     description,
     icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" },
-    openGraph: { title, description, type: "website", locale: "pt_BR", images: [{ url: imageUrl, width: 1731, height: 909, alt: "RendeChapa — plano de corte profissional para marcenaria" }] },
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      locale: "pt_BR",
+      images: [{ url: imageUrl, width: 1731, height: 909, alt: "RendeChapa — planejamento de corte para marcenaria" }],
+    },
     twitter: { card: "summary_large_image", title, description, images: [imageUrl] },
   };
 }

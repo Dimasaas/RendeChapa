@@ -4,62 +4,196 @@ import { getCurrentUser } from "./lib/auth";
 
 export const dynamic = "force-dynamic";
 
+const primaryHref = (loggedIn: boolean) => loggedIn ? "/assinar" : "/criar-conta";
+
 export default async function LandingPage() {
   const user = await getCurrentUser();
-  return <div className="marketing-shell">
-    <SiteHeader user={user} />
-    <main>
-      <section className="hero-section">
-        <div className="hero-copy">
-          <span className="marketing-kicker">PLANO DE CORTE PARA MARCENARIA</span>
-          <h1>Faça a chapa render.<br /><em>Antes do primeiro corte.</em></h1>
-          <p>Transforme sua lista de peças em um plano de corte preciso, com rotação inteligente, sequência de execução, custos e aproveitamento real da chapa.</p>
-          <div className="hero-actions">
-            <Link className="site-button large" href={user ? "/ferramenta" : "/criar-conta"}>{user ? "Abrir meu projeto" : "Criar plano de corte"}<span>→</span></Link>
-            <a className="site-button ghost large" href="#como-funciona">Ver como funciona</a>
+  const ctaHref = primaryHref(Boolean(user));
+
+  return (
+    <div className="marketing-shell enterprise-marketing">
+      <SiteHeader user={user} />
+
+      <main>
+        <section className="enterprise-hero">
+          <div className="hero-copy">
+            <span className="marketing-kicker">PLANEJAMENTO DE CORTE PARA MARCENARIA</span>
+            <h1>Transforme cada chapa em um plano de produção preciso.</h1>
+            <p>
+              Organize peças, teste encaixes, considere a espessura da serra e gere um
+              projeto técnico claro antes de iniciar o corte.
+            </p>
+            <div className="hero-actions">
+              <Link className="site-button large" href={ctaHref}>
+                {user ? "Contratar acesso" : "Começar agora"}<span aria-hidden="true">→</span>
+              </Link>
+              <a className="site-button ghost large" href="#como-funciona">Conhecer o processo</a>
+            </div>
+            <div className="hero-commercial-note">
+              <strong>R$ 49,90</strong>
+              <span>30 dias de acesso · pagamento único · sem renovação automática</span>
+            </div>
           </div>
-          <div className="hero-trust"><span><b>✓</b> Giro automático de peças</span><span><b>✓</b> Compensação da serra</span><span><b>✓</b> Projeto para impressão</span></div>
-        </div>
-        <div className="hero-visual" aria-label="Exemplo de plano de corte otimizado">
-          <div className="visual-top"><span>PLANO 01 · MDF 18 MM</span><b>87,4% aproveitado</b></div>
-          <div className="sheet-preview">
-            <div className="piece piece-a"><b>Porta A1</b><span>70 × 65</span></div>
-            <div className="piece piece-b"><b>Porta A2</b><span>70 × 65</span></div>
-            <div className="piece piece-c"><b>Tampo B1</b><span>100 × 45</span></div>
-            <div className="piece piece-d"><b>Lateral C1</b><span>35 × 70</span></div>
-            <div className="piece piece-e"><b>Lateral C2</b><span>35 × 70</span></div>
-            <div className="sheet-measure horizontal">275 cm</div><div className="sheet-measure vertical">185 cm</div>
+
+          <div className="planning-preview" aria-label="Exemplo ilustrativo de um plano de corte">
+            <div className="preview-toolbar">
+              <div>
+                <span className="preview-status" />
+                <span>PROJETO EM ANÁLISE</span>
+              </div>
+              <b>Chapa 275 × 185 cm</b>
+            </div>
+            <div className="preview-body">
+              <div className="preview-side">
+                <span>PLANO 01</span>
+                <strong>Distribuição das peças</strong>
+                <dl>
+                  <div><dt>Material</dt><dd>MDF 18 mm</dd></div>
+                  <div><dt>Serra</dt><dd>3 mm</dd></div>
+                  <div><dt>Rotação</dt><dd>Permitida</dd></div>
+                </dl>
+                <small>Exemplo ilustrativo</small>
+              </div>
+              <div className="preview-canvas">
+                <div className="preview-sheet">
+                  <div className="cut-piece cut-one"><b>A1</b><span>70 × 65</span></div>
+                  <div className="cut-piece cut-two"><b>A2</b><span>70 × 65</span></div>
+                  <div className="cut-piece cut-three"><b>B1</b><span>100 × 45</span></div>
+                  <div className="cut-piece cut-four"><b>C1</b><span>35 × 70</span></div>
+                  <div className="cut-piece cut-five"><b>C2</b><span>35 × 70</span></div>
+                </div>
+                <div className="preview-scale"><span>0</span><span>275 cm</span></div>
+              </div>
+            </div>
+            <div className="preview-footer">
+              <span><i /> Validação dimensional ativa</span>
+              <span>Coordenadas e medidas prontas para conferência</span>
+            </div>
           </div>
-          <div className="visual-bottom"><span><i /> Peças posicionadas: <b>17/17</b></span><span>Perda estimada: <b>12,6%</b></span></div>
+        </section>
+
+        <section className="assurance-strip" aria-label="Recursos principais">
+          <span>Rotação configurável</span>
+          <span>Compensação da serra</span>
+          <span>Cotas de posicionamento</span>
+          <span>Projeto para impressão</span>
+        </section>
+
+        <section className="marketing-section enterprise-workflow" id="como-funciona">
+          <div className="section-heading left-aligned">
+            <span className="marketing-kicker">FLUXO DE TRABALHO</span>
+            <h2>Da lista de peças ao plano de corte.</h2>
+            <p>Um processo direto, pensado para reduzir improvisos na oficina.</p>
+          </div>
+          <div className="workflow-grid enterprise-grid">
+            <article><span>01</span><h3>Configure a chapa</h3><p>Informe dimensões, margem, espessura da lâmina e custo do material.</p></article>
+            <article><span>02</span><h3>Cadastre as peças</h3><p>Adicione medidas, quantidades, identificação e permissão de rotação.</p></article>
+            <article><span>03</span><h3>Gere o plano</h3><p>O sistema avalia combinações e organiza as peças dentro da chapa.</p></article>
+            <article><span>04</span><h3>Execute com clareza</h3><p>Consulte o desenho cotado, a ordem de cortes e o projeto exportado.</p></article>
+          </div>
+        </section>
+
+        <section className="marketing-section enterprise-features" id="recursos">
+          <div className="feature-intro">
+            <span className="marketing-kicker">CONTROLE TÉCNICO</span>
+            <h2>Informação útil para decidir e produzir.</h2>
+            <p>
+              O RendeChapa reúne os parâmetros do projeto e apresenta o plano de forma
+              visual, com medidas que podem ser conferidas antes do primeiro corte.
+            </p>
+          </div>
+          <div className="feature-cards">
+            <article><span>01</span><h3>Encaixe orientado</h3><p>Peças podem ser giradas quando o projeto permitir, ampliando as possibilidades de arranjo.</p></article>
+            <article><span>02</span><h3>Perda de serra</h3><p>A largura informada para a lâmina entra no planejamento das separações entre peças.</p></article>
+            <article><span>03</span><h3>Leitura dimensional</h3><p>O desenho apresenta identificação, dimensões e referências de posicionamento.</p></article>
+            <article><span>04</span><h3>Documento de produção</h3><p>O projeto pode ser consultado ou impresso para acompanhar o trabalho na oficina.</p></article>
+          </div>
+        </section>
+
+        <section className="precision-section" id="resultado">
+          <div className="precision-copy">
+            <span className="marketing-kicker light">DECISÃO EXPLICADA</span>
+            <h2>Você vê o plano e entende os critérios usados.</h2>
+            <p>
+              A análise apresenta o uso de chapas, as peças rotacionadas, a perda estimada
+              e a sequência de execução. Assim, o marceneiro confere o resultado antes de
+              levar o projeto para a máquina.
+            </p>
+            <ul>
+              <li>Prioridade para completar a chapa em uso</li>
+              <li>Validação de medidas e sobreposições</li>
+              <li>Sobras identificadas para reaproveitamento</li>
+            </ul>
+          </div>
+          <div className="precision-panel" aria-label="Resumo dos critérios do plano">
+            <span>CRITÉRIOS DO PROJETO</span>
+            <div><b>01</b><p><strong>Quantidade de chapas</strong><small>Visão do consumo previsto para o projeto.</small></p></div>
+            <div><b>02</b><p><strong>Aproveitamento</strong><small>Percentual calculado para cada chapa utilizada.</small></p></div>
+            <div><b>03</b><p><strong>Sequência técnica</strong><small>Orientação para acompanhar a execução dos cortes.</small></p></div>
+          </div>
+        </section>
+
+        <section className="pricing-section" id="preco">
+          <div className="pricing-copy">
+            <span className="marketing-kicker">ACESSO POR PERÍODO</span>
+            <h2>Use quando tiver projetos para planejar.</h2>
+            <p>
+              Não há assinatura automática. Cada pagamento libera um novo período de
+              30 dias; ao terminar, você decide se quer renovar o acesso.
+            </p>
+          </div>
+          <div className="pricing-card">
+            <div className="pricing-card-head">
+              <span>PLANO RENDECHAPA</span>
+              <small>Pagamento único</small>
+            </div>
+            <div className="price-line"><sup>R$</sup><strong>49,90</strong><span>/ 30 dias</span></div>
+            <ul>
+              <li>Ferramenta completa de plano de corte</li>
+              <li>Projetos salvos neste dispositivo</li>
+              <li>Exportação do projeto técnico</li>
+              <li>Sem renovação ou cobrança automática</li>
+            </ul>
+            <Link className="site-button large full" href={ctaHref}>
+              {user ? "Liberar 30 dias de acesso" : "Criar conta e contratar"}<span aria-hidden="true">→</span>
+            </Link>
+            <p>Ao fim do período, a ferramenta é bloqueada até um novo pagamento.</p>
+          </div>
+        </section>
+
+        <section className="faq-section" id="duvidas">
+          <div className="section-heading left-aligned">
+            <span className="marketing-kicker">DÚVIDAS FREQUENTES</span>
+            <h2>Informação clara antes da compra.</h2>
+          </div>
+          <div className="faq-list">
+            <details open><summary>O pagamento é uma assinatura?</summary><p>Não. É um pagamento único que libera 30 dias de uso, sem renovação automática.</p></details>
+            <details><summary>O que acontece quando os 30 dias terminam?</summary><p>O acesso à ferramenta é bloqueado. Sua conta permanece disponível e você pode liberar um novo período fazendo outro pagamento.</p></details>
+            <details><summary>Posso girar as peças no plano?</summary><p>Sim. A rotação pode ser permitida ou bloqueada conforme a necessidade de cada peça.</p></details>
+            <details><summary>O plano considera a espessura da serra?</summary><p>Sim. Você informa a largura da lâmina para que o espaço consumido pelo corte seja considerado no projeto.</p></details>
+          </div>
+        </section>
+
+        <section className="final-cta enterprise-final">
+          <div>
+            <span className="marketing-kicker light">RENDECHAPA</span>
+            <h2>Planeje antes de cortar.</h2>
+            <p>Crie sua conta e libere 30 dias de acesso por R$ 49,90.</p>
+          </div>
+          <Link className="site-button large copper" href={ctaHref}>
+            {user ? "Contratar acesso" : "Começar agora"}<span aria-hidden="true">→</span>
+          </Link>
+        </section>
+      </main>
+
+      <footer className="site-footer enterprise-footer">
+        <div className="site-brand">
+          <span className="site-brand-mark" aria-hidden="true"><i /><i /><i /></span>
+          <span><b>RendeChapa</b><small>Planejamento de corte profissional</small></span>
         </div>
-      </section>
-
-      <section className="numbers-strip"><div><b>1</b><span>chapa necessária no exemplo</span></div><div><b>17</b><span>peças posicionadas</span></div><div><b>0,3 cm</b><span>de espessura da serra considerada</span></div><div><b>100%</b><span>das peças validadas</span></div></section>
-
-      <section className="marketing-section workflow" id="como-funciona">
-        <div className="section-heading"><span className="marketing-kicker">DO PEDIDO AO CORTE</span><h2>Um processo claro para quem precisa produzir.</h2><p>Você informa o que precisa. O RendeChapa organiza a execução.</p></div>
-        <div className="workflow-grid">
-          <article><span>01</span><h3>Informe a chapa</h3><p>Cadastre largura, altura, margem, espessura da serra e custo do material.</p></article>
-          <article><span>02</span><h3>Liste as peças</h3><p>Adicione nome, medidas, quantidade e escolha se a peça pode girar.</p></article>
-          <article><span>03</span><h3>Otimize</h3><p>O sistema testa combinações e prioriza completar a chapa aberta.</p></article>
-          <article><span>04</span><h3>Leve para a máquina</h3><p>Baixe o projeto com cotas, identificação e ordem técnica dos cortes.</p></article>
-        </div>
-      </section>
-
-      <section className="marketing-section features" id="recursos">
-        <div className="feature-intro"><span className="marketing-kicker">CONTROLE DE PRODUÇÃO</span><h2>Mais do que encaixar retângulos.</h2><p>O plano considera o que acontece na oficina: largura da lâmina, orientação das peças, sobras utilizáveis e sequência de corte.</p><Link className="inline-cta" href={user ? "/ferramenta" : "/criar-conta"}>Testar com minhas medidas <span>→</span></Link></div>
-        <div className="feature-list">
-          <article><i>↻</i><div><h3>Rotação inteligente</h3><p>Gira peças quando permitido para encontrar combinações melhores.</p></div></article>
-          <article><i>≡</i><div><h3>Cortes guilhotinados</h3><p>Gera uma lógica de execução compatível com o trabalho de seccionamento.</p></div></article>
-          <article><i>⌖</i><div><h3>Coordenadas precisas</h3><p>Mostra posição, dimensão acabada e centro da lâmina para cada corte.</p></div></article>
-          <article><i>↓</i><div><h3>Projeto exportável</h3><p>Entrega um documento técnico pronto para consultar e imprimir.</p></div></article>
-        </div>
-      </section>
-
-      <section className="result-section" id="resultado"><div className="result-card"><span className="marketing-kicker light">POR QUE ESTE PLANO?</span><h2>A decisão vem acompanhada da explicação.</h2><p>Veja quantas chapas foram usadas, o aproveitamento de cada uma, quais peças giraram, o total de cortes e as sobras com potencial de reaproveitamento.</p><div className="result-tags"><span>Menor número de chapas</span><span>Chapa atual preenchida primeiro</span><span>Perda de serra calculada</span></div></div><div className="result-metrics"><div><small>APROVEITAMENTO</small><b>87,4%</b><span>Acima da meta de 80%</span></div><div><small>ECONOMIA ESTIMADA</small><b>R$ 240</b><span>Uma chapa evitada</span></div><div><small>VALIDAÇÃO</small><b>17/17</b><span>Peças sem sobreposição</span></div></div></section>
-
-      <section className="final-cta"><div><span className="marketing-kicker">COMECE AGORA</span><h2>Sua próxima chapa pode render mais.</h2><p>Monte o plano antes de ligar a máquina.</p></div><Link className="site-button large" href={user ? "/ferramenta" : "/criar-conta"}>{user ? "Abrir ferramenta" : "Criar minha conta"}<span>→</span></Link></section>
-    </main>
-    <footer className="site-footer"><div className="site-brand"><span className="site-brand-mark">RC</span><span><b>RendeChapa</b><small>Plano de corte profissional</small></span></div><p>© 2026 RendeChapa. Ferramenta de apoio ao planejamento de corte.</p><a href="mailto:comercial@rendechapa.com.br">comercial@rendechapa.com.br</a></footer>
-  </div>;
+        <p>© 2026 RendeChapa. Ferramenta de apoio ao planejamento de corte.</p>
+        <a href="mailto:comercial@rendechapa.com.br">comercial@rendechapa.com.br</a>
+      </footer>
+    </div>
+  );
 }

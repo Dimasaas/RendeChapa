@@ -8,6 +8,8 @@ RendeChapa é uma aplicação web para criar planos técnicos de corte de chapas
 - cadastro, confirmação de e-mail, login e recuperação de senha;
 - sessões persistentes e senhas protegidas com scrypt;
 - painel do cliente em `/painel`;
+- pagamento único de R$ 49,90 pelo Mercado Pago Payment Brick, com 30 dias de acesso;
+- bloqueio do otimizador no vencimento e renovação sem cobrança automática;
 - painel superadmin em `/admin`, com criação, bloqueio, desbloqueio, alteração de perfil e exclusão de contas;
 - convites de conta e mensagens transacionais enviados por `comercial@rendechapa.com.br`;
 - otimizador protegido em `/ferramenta`;
@@ -43,9 +45,11 @@ O projeto está preparado para `rendechapa.com.br` em uma VPS com Docker, Postgr
 
 Os projetos do otimizador ainda são armazenados no navegador de cada usuário. Contas, sessões, tokens e auditoria administrativa ficam no PostgreSQL.
 
+O Payment Brick tokeniza os dados no ambiente do Mercado Pago. O servidor recebe somente o token temporário e fixa preço, duração e identificação do pedido; nunca armazene dados de cartão no projeto.
+
 ## Segurança operacional
 
-Nunca envie `.env`, senhas do banco, senha de superadmin ou senha SMTP ao Git. Mantenha backup do volume `rendechapa_db_data` e altere as credenciais iniciais antes de publicar.
+Nunca envie `.env`, Access Token do Mercado Pago, segredo de webhook, senhas do banco, senha de superadmin ou senha SMTP ao Git. Mantenha backup do volume `rendechapa_db_data` e altere as credenciais iniciais antes de publicar.
 
 ## Licença
 

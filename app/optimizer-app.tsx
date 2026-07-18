@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import TechnicalCanvas from "./technical-canvas";
-import { optimize, type CutLine, type OptimizationResult, type PieceRow, type RotationMode } from "./optimizer";
+import type { CutLine, OptimizationResult, PieceRow, RotationMode } from "./optimizer";
 
 type ProjectSnapshot = {
   projectName: string;
@@ -58,25 +58,22 @@ const hasCentimeterPrecision = (value: number) => Number.isFinite(value) && Math
 const normalizedPercent = (value: number) => Math.min(100, Math.max(1, value || 80));
 
 function optimizeInWorker(rows: PieceRow[], boardWidth: number, boardHeight: number, kerf: number, trim: number) {
-  if (typeof Worker === "undefined") return Promise.resolve(optimize(rows, boardWidth, boardHeight, kerf, trim));
-  return new Promise<OptimizationResult>((resolve) => {
-    let worker: Worker;
-    try {
-      worker = new Worker(new URL("./optimizer.worker.ts", import.meta.url), { type: "module" });
-    } catch {
-      window.setTimeout(() => resolve(optimize(rows, boardWidth, boardHeight, kerf, trim)), 0);
-      return;
+  return fetch("/api/optimizer", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rows, boardWidth, boardHeight, kerf, trim }),
+  }).then(async (response) => {
+    const data = await response.json() as OptimizationResult & { error?: string };
+    if (response.status === 401) {
+      window.location.assign("/entrar?retorno=%2Fferramenta");
+      throw new Error("Sua sessão expirou.");
     }
-    let settled = false;
-    const finish = (result: OptimizationResult) => {
-      if (settled) return;
-      settled = true;
-      worker.terminate();
-      resolve(result);
-    };
-    worker.onmessage = (event: MessageEvent<OptimizationResult>) => finish(event.data);
-    worker.onerror = () => window.setTimeout(() => finish(optimize(rows, boardWidth, boardHeight, kerf, trim)), 0);
-    worker.postMessage({ rows, boardWidth, boardHeight, kerf, trim });
+    if (response.status === 402) {
+      window.location.assign("/assinar?retorno=%2Fferramenta");
+      throw new Error("Seu período de acesso terminou.");
+    }
+    if (!response.ok) throw new Error(data.error || "Não foi possível calcular o plano agora.");
+    return data;
   });
 }
 
@@ -201,6 +198,10 @@ export default function Home() {
         setError("Não foi possível validar o plano inicial.");
       }
       setIsOptimizing(false);
+    }).catch((requestError) => {
+      if (!active || runId !== optimizationRunRef.current) return;
+      setError(requestError instanceof Error ? requestError.message : "Não foi possível calcular o plano inicial.");
+      setIsOptimizing(false);
     });
     return () => { active = false; };
   }, []);
@@ -312,7 +313,16 @@ export default function Home() {
     }
     setIsOptimizing(true);
     const runId = ++optimizationRunRef.current;
-    const nextResult = await optimizeInWorker(normalizedRows, loadedSnapshot.boardWidth, loadedSnapshot.boardHeight, loadedSnapshot.kerf, loadedSnapshot.trim);
+    let nextResult: OptimizationResult;
+    try {
+      nextResult = await optimizeInWorker(normalizedRows, loadedSnapshot.boardWidth, loadedSnapshot.boardHeight, loadedSnapshot.kerf, loadedSnapshot.trim);
+    } catch (requestError) {
+      if (runId === optimizationRunRef.current) {
+        setIsOptimizing(false);
+        setError(requestError instanceof Error ? requestError.message : "Não foi possível recalcular o projeto.");
+      }
+      return;
+    }
     if (runId !== optimizationRunRef.current) return;
     setIsOptimizing(false);
     if (!nextResult.solver.valid) {
@@ -377,7 +387,16 @@ export default function Home() {
     const requestSignature = projectSignature(context);
     setIsOptimizing(true);
     const runId = ++optimizationRunRef.current;
-    const nextResult = await optimizeInWorker(rows, boardWidth, boardHeight, kerf, trim);
+    let nextResult: OptimizationResult;
+    try {
+      nextResult = await optimizeInWorker(rows, boardWidth, boardHeight, kerf, trim);
+    } catch (requestError) {
+      if (runId === optimizationRunRef.current) {
+        setIsOptimizing(false);
+        setError(requestError instanceof Error ? requestError.message : "Não foi possível calcular o plano.");
+      }
+      return;
+    }
     if (runId !== optimizationRunRef.current || requestSignature !== latestSignatureRef.current) {
       if (runId === optimizationRunRef.current) {
         setIsOptimizing(false);

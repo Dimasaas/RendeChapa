@@ -17,6 +17,11 @@ Preencha obrigatoriamente:
 - `SUPERADMIN_EMAIL`: normalmente `comercial@rendechapa.com.br`;
 - `SUPERADMIN_PASSWORD`: senha inicial forte para o painel superadmin;
 - `SMTP_PASSWORD`: senha da caixa `comercial@rendechapa.com.br` na Hostinger.
+- `NEXT_PUBLIC_MERCADO_PAGO_PUBLIC_KEY`: Public Key da aplicação, usada pelo Payment Brick no build;
+- `MERCADO_PAGO_ACCESS_TOKEN`: Access Token, usado somente no servidor;
+- `MERCADO_PAGO_WEBHOOK_SECRET`: assinatura secreta configurada em Webhooks;
+- `MERCADO_PAGO_COLLECTOR_ID`: ID da conta vendedora;
+- `MERCADO_PAGO_LIVE_MODE`: `true` para credenciais de produção e `false` para testes.
 
 O SMTP está preparado para `smtp.hostinger.com`, SSL, porta `465`. Nenhum segredo deve ser commitado no Git.
 
@@ -44,6 +49,7 @@ Verifique no navegador:
 - `/entrar` — login;
 - `/recuperar-senha` — recuperação por e-mail;
 - `/painel` — área autenticada;
+- `/assinar` — compra ou renovação de 30 dias pelo Payment Brick;
 - `/admin` — painel exclusivo do superadmin;
 - `/ferramenta` — otimizador autenticado.
 
@@ -69,4 +75,6 @@ Para restaurar, valide primeiro o arquivo e use uma janela de manutenção. Não
 - Bloquear um usuário encerra as sessões dele imediatamente.
 - Tokens de confirmação e recuperação são de uso único e expiram.
 - O último superadmin não pode ser rebaixado ou excluído.
+- O retorno do navegador não concede acesso: a liberação depende da resposta autenticada da API e da conciliação do pagamento.
+- O preço é mantido no servidor em centavos e o mesmo pedido não concede acesso duas vezes.
 - Projetos do otimizador continuam em `localStorage`; a migração para projetos sincronizados é uma evolução separada.

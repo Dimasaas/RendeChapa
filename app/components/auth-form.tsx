@@ -12,8 +12,9 @@ export default function AuthForm({ mode, token, returnTo }: { mode: Mode; token?
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formElement = event.currentTarget;
     setLoading(true); setError(""); setSuccess("");
-    const form = new FormData(event.currentTarget);
+    const form = new FormData(formElement);
     const payload: Record<string, unknown> = Object.fromEntries(form.entries());
     if (mode === "register") payload.acceptTerms = form.get("acceptTerms") === "on";
     if (mode === "reset") payload.token = token;
@@ -23,11 +24,12 @@ export default function AuthForm({ mode, token, returnTo }: { mode: Mode; token?
       const data = await response.json() as { error?: string; message?: string };
       if (!response.ok) throw new Error(data.error || "Não foi possível concluir.");
       if (mode === "login") {
-        window.location.href = returnTo?.startsWith("/") ? returnTo : "/painel";
+        const safeReturnTo = returnTo?.startsWith("/") && !returnTo.startsWith("//") && !returnTo.includes("\\") ? returnTo : "/painel";
+        window.location.href = safeReturnTo;
         return;
       }
       setSuccess(data.message || "Tudo certo.");
-      event.currentTarget.reset();
+      formElement.reset();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Não foi possível concluir.");
     } finally { setLoading(false); }

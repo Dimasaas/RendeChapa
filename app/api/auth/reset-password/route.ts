@@ -14,7 +14,7 @@ export async function POST(request: Request) {
     const sql = getSql();
     const passwordHash = await hashPassword(body.password || "");
     await sql.begin(async (transaction) => {
-      await transaction`UPDATE users SET password_hash = ${passwordHash}, status = 'active', email_verified_at = COALESCE(email_verified_at, now()), updated_at = now() WHERE id = ${userId}`;
+      await transaction`UPDATE users SET password_hash = ${passwordHash}, email_verified_at = COALESCE(email_verified_at, now()), updated_at = now() WHERE id = ${userId}`;
       await transaction`DELETE FROM sessions WHERE user_id = ${userId}`;
     });
     return NextResponse.json({ ok: true, message: "Senha atualizada. Sua conta está pronta para uso." });

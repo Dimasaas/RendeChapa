@@ -4,6 +4,7 @@ import { issueAccountToken } from "../../../lib/account-tokens";
 import { ensureDatabase, getSql, type UserRole, type UserStatus } from "../../../lib/database";
 import { sendAccountInviteEmail } from "../../../lib/mail";
 import { hashPassword, normalizeEmail, createToken } from "../../../lib/security";
+import { getAppBaseUrl } from "../../../lib/billing";
 
 export async function GET() {
   try {
@@ -11,8 +12,8 @@ export async function GET() {
     await ensureDatabase();
     const sql = getSql();
     const [users, totals] = await Promise.all([
-      sql`SELECT id, name, email, role, status, email_verified_at, last_login_at, created_at FROM users ORDER BY created_at DESC`,
-      sql`SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'active')::int AS active, count(*) FILTER (WHERE status = 'blocked')::int AS blocked, count(*) FILTER (WHERE created_at >= date_trunc('month', now()))::int AS new_this_month FROM users`,
+      sql`SELECT id, name, email, role, status, email_verified_at, last_login_at, access_expires_at, (role = 'superadmin' OR access_expires_at > now()) AS access_active, created_at FROM users ORDER BY created_at DESC`,
+      sql`SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'active' AND (role = 'superadmin' OR access_expires_at > now()))::int AS active_access, count(*) FILTER (WHERE status = 'blocked')::int AS blocked, count(*) FILTER (WHERE created_at >= date_trunc('month', now()))::int AS new_this_month FROM users`,
     ]);
     return NextResponse.json({ users, totals: totals[0] });
   } catch {
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
     `;
     const userId = String(rows[0].id);
     const token = await issueAccountToken(userId, "reset_password", 48);
-    const actionUrl = `${new URL(request.url).origin}/redefinir-senha?token=${encodeURIComponent(token)}`;
+    const actionUrl = `${getAppBaseUrl()}/redefinir-senha?token=${encodeURIComponent(token)}`;
     const emailSent = await sendAccountInviteEmail({ to: email, name, actionUrl });
     await sql`INSERT INTO audit_logs (actor_user_id, action, target_user_id, metadata) VALUES (${actor.id}, 'user.created', ${userId}, ${sql.json({ email, role, emailSent })})`;
     return NextResponse.json({ ok: true, emailSent, message: emailSent ? "Conta criada e convite enviado." : "Conta criada. Configure o SMTP para enviar o convite." }, { status: 201 });

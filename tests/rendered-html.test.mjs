@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { optimize } from "../app/optimizer.ts";
+import { calculateAccessWindow } from "../app/lib/access-period.ts";
 
 async function render() {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
@@ -19,10 +20,11 @@ test("server renders the production application and metadata", async () => {
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
   const html = await response.text();
-  assert.match(html, /RendeChapa \| Faça a chapa render/);
+  assert.match(html, /RendeChapa \| Planejamento de corte para marcenaria/);
   assert.match(html, /RendeChapa/);
-  assert.match(html, /Antes do primeiro corte/);
-  assert.match(html, /Criar plano de corte/);
+  assert.match(html, /Transforme cada chapa em um plano de produção preciso/);
+  assert.match(html, /R\$ 49,90/);
+  assert.match(html, /sem renovação automática/i);
   assert.match(html, /\/og\.png/);
 });
 
@@ -41,6 +43,17 @@ test("production UI keeps the precision and stale-result safeguards", async () =
   assert.match(canvas, /kerfBand/);
   assert.match(optimizer, /releasedPieceCodes/);
   assert.match(optimizer, /localBladeOffset/);
+});
+
+test("30-day access starts now when expired and stacks after an active period", () => {
+  const approvedAt = new Date("2026-07-17T12:00:00.000Z");
+  const expired = calculateAccessWindow(new Date("2026-07-10T12:00:00.000Z"), approvedAt);
+  assert.equal(expired.startsAt.toISOString(), "2026-07-17T12:00:00.000Z");
+  assert.equal(expired.endsAt.toISOString(), "2026-08-16T12:00:00.000Z");
+
+  const active = calculateAccessWindow(new Date("2026-08-01T12:00:00.000Z"), approvedAt);
+  assert.equal(active.startsAt.toISOString(), "2026-08-01T12:00:00.000Z");
+  assert.equal(active.endsAt.toISOString(), "2026-08-31T12:00:00.000Z");
 });
 
 test("optimizer emits exact physical cut data and a proven sheet minimum", () => {
