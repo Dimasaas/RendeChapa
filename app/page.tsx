@@ -1,5 +1,6 @@
 import Link from "next/link";
 import SiteHeader from "./components/site-header";
+import BrandMark from "./components/brand-mark";
 import { getCurrentUser } from "./lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -193,7 +194,7 @@ export default async function LandingPage() {
 
       <footer className="site-footer enterprise-footer">
         <div className="site-brand">
-          <span className="site-brand-mark" aria-hidden="true"><i /><i /><i /></span>
+          <BrandMark className="site-brand-mark" />
           <span><b>RendeChapa</b><small>Planejamento de corte profissional</small></span>
         </div>
         <p>© 2026 RendeChapa. Ferramenta de apoio ao planejamento de corte.</p>

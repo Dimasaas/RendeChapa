@@ -1,12 +1,13 @@
 import Link from "next/link";
 import type { AppUser } from "../lib/database";
 import { hasActiveAccess } from "../lib/auth";
+import BrandMark from "./brand-mark";
 
 export default function SiteHeader({ user, compact = false }: { user?: AppUser | null; compact?: boolean }) {
   return (
     <header className={`site-header enterprise-header ${compact ? "compact" : ""}`}>
       <Link className="site-brand" href="/" aria-label="RendeChapa — início">
-        <span className="site-brand-mark" aria-hidden="true"><i /><i /><i /></span>
+        <BrandMark className="site-brand-mark" />
         <span><b>RendeChapa</b><small>Planejamento de corte</small></span>
       </Link>
 

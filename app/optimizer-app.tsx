@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import BrandMark from "./components/brand-mark";
 import Link from "next/link";
 import TechnicalCanvas from "./technical-canvas";
 import type { CutLine, OptimizationResult, PieceRow, RotationMode } from "./optimizer";
@@ -694,7 +695,7 @@ export default function Home() {
       {notice && <div className="toast" role="status">{notice}</div>}
       <header className="app-header">
         <div className="brand-block">
-          <div className="brand-mark" aria-hidden="true"><span>R</span></div>
+          <BrandMark className="brand-mark" />
           <div><h1>RendeChapa</h1><p>Precisão para produção</p></div>
         </div>
         <nav className="app-tabs" aria-label="Etapas do projeto">
