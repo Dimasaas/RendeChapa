@@ -39,35 +39,40 @@ export default async function LandingPage() {
             <div className="preview-toolbar">
               <div>
                 <span className="preview-status" />
-                <span>PROJETO EM ANÁLISE</span>
+                <span>PLANO VALIDADO</span>
               </div>
-              <b>Chapa 275 × 185 cm</b>
+              <b>275 × 185 cm <i /> MDF 18 mm</b>
             </div>
             <div className="preview-body">
               <div className="preview-side">
-                <span>PLANO 01</span>
-                <strong>Distribuição das peças</strong>
+                <span>CHAPA 01</span>
+                <strong>Mapa de produção</strong>
                 <dl>
-                  <div><dt>Material</dt><dd>MDF 18 mm</dd></div>
-                  <div><dt>Serra</dt><dd>3 mm</dd></div>
+                  <div><dt>Origem</dt><dd>Superior esquerda</dd></div>
+                  <div><dt>Lâmina</dt><dd>3 mm</dd></div>
                   <div><dt>Rotação</dt><dd>Permitida</dd></div>
                 </dl>
-                <small>Exemplo ilustrativo</small>
+                <small><i /> Medidas em escala</small>
               </div>
               <div className="preview-canvas">
-                <div className="preview-sheet">
-                  <div className="cut-piece cut-one"><b>A1</b><span>70 × 65</span></div>
-                  <div className="cut-piece cut-two"><b>A2</b><span>70 × 65</span></div>
-                  <div className="cut-piece cut-three"><b>B1</b><span>100 × 45</span></div>
-                  <div className="cut-piece cut-four"><b>C1</b><span>35 × 70</span></div>
-                  <div className="cut-piece cut-five"><b>C2</b><span>35 × 70</span></div>
+                <div className="preview-drawing">
+                  <span className="preview-dimension dimension-width">275 cm</span>
+                  <span className="preview-dimension dimension-height">185 cm</span>
+                  <div className="preview-sheet">
+                    <div className="cut-piece cut-one"><b>A1</b><span>70 × 65</span></div>
+                    <div className="cut-piece cut-two"><b>A2</b><span>70 × 65</span></div>
+                    <div className="cut-piece cut-three"><b>B1</b><span>100 × 45</span></div>
+                    <div className="cut-piece cut-four"><b>C1</b><span>35 × 70</span></div>
+                    <div className="cut-piece cut-five"><b>C2</b><span>35 × 70</span><em>↻</em></div>
+                  </div>
                 </div>
-                <div className="preview-scale"><span>0</span><span>275 cm</span></div>
+                <div className="preview-scale"><span>0,0</span><span>Exemplo técnico proporcional</span></div>
               </div>
             </div>
             <div className="preview-footer">
-              <span><i /> Validação dimensional ativa</span>
-              <span>Coordenadas e medidas prontas para conferência</span>
+              <span><i /> Geometria conferida</span>
+              <span>Perda da serra considerada</span>
+              <span>Pronto para produção</span>
             </div>
           </div>
         </section>
