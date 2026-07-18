@@ -1,4 +1,4 @@
-import MercadoPagoConfig, { Payment } from "mercadopago";
+import { MercadoPagoConfig, Payment } from "mercadopago";
 import { ensureDatabase, getSql, type SqlClient } from "./database";
 import { calculateAccessWindow } from "./access-period";
 

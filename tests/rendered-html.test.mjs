@@ -56,6 +56,15 @@ test("30-day access starts now when expired and stacks after an active period", 
   assert.equal(active.endsAt.toISOString(), "2026-08-31T12:00:00.000Z");
 });
 
+test("production bundle uses the Mercado Pago named configuration export", async () => {
+  const serverBundle = await readFile(
+    new URL("../dist/standalone/dist/server/index.js", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(serverBundle, /new import_dist\.default\(/);
+  assert.match(serverBundle, /new import_dist\.MercadoPagoConfig\(/);
+});
+
 test("optimizer emits exact physical cut data and a proven sheet minimum", () => {
   const rows = [
     { id: 1, name: "Peça 35 × 70", width: 35, height: 70, qty: 4, color: "#efb45f", rotation: "free" },
