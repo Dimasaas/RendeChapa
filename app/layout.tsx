@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title,
     description,
     applicationName: "RendeChapa",
-    manifest: "/site.webmanifest",
+    manifest: "/manifest.json",
     icons: {
       icon: [
         { url: "/logo-mark.svg", type: "image/svg+xml" },
