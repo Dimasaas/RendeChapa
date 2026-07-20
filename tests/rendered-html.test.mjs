@@ -54,6 +54,18 @@ test("successful registration redirects to login with activation guidance", asyn
   assert.match(loginPage, /Confira seu e-mail para ativá-la antes de entrar/);
 });
 
+test("approved customers become subscribers and the role is manageable by superadmin", async () => {
+  const [database, billing, adminPanel] = await Promise.all([
+    readFile(new URL("../app/lib/database.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/lib/billing.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/admin-panel.tsx", import.meta.url), "utf8"),
+  ]);
+  assert.match(database, /"subscriber"/);
+  assert.match(database, /SET role = 'subscriber'/);
+  assert.match(billing, /role = CASE WHEN role = 'user' THEN 'subscriber' ELSE role END/);
+  assert.match(adminPanel, /<option value="subscriber">Assinante<\/option>/);
+});
+
 test("30-day access starts now when expired and stacks after an active period", () => {
   const approvedAt = new Date("2026-07-17T12:00:00.000Z");
   const expired = calculateAccessWindow(new Date("2026-07-10T12:00:00.000Z"), approvedAt);

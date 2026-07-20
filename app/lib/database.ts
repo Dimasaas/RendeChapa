@@ -14,8 +14,13 @@ declare global {
   var rendechapaDbReady: Promise<void> | undefined;
 }
 
-export type UserRole = "user" | "admin" | "superadmin";
+export const USER_ROLES = ["user", "subscriber", "admin", "superadmin"] as const;
+export type UserRole = (typeof USER_ROLES)[number];
 export type UserStatus = "pending" | "active" | "blocked";
+
+export function isUserRole(value: unknown): value is UserRole {
+  return typeof value === "string" && USER_ROLES.includes(value as UserRole);
+}
 
 export type AppUser = {
   id: string;
@@ -87,7 +92,7 @@ async function initialize() {
       name text NOT NULL,
       email text NOT NULL UNIQUE,
       password_hash text NOT NULL,
-      role text NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin', 'superadmin')),
+      role text NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'subscriber', 'admin', 'superadmin')),
       status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'blocked')),
       email_verified_at timestamptz,
       last_login_at timestamptz,
@@ -97,6 +102,22 @@ async function initialize() {
     )
   `;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS access_expires_at timestamptz`;
+  await sql`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conrelid = 'users'::regclass
+          AND conname = 'users_role_check'
+          AND pg_get_constraintdef(oid) LIKE '%subscriber%'
+      ) THEN
+        ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+        ALTER TABLE users ADD CONSTRAINT users_role_check
+          CHECK (role IN ('user', 'subscriber', 'admin', 'superadmin'));
+      END IF;
+    END $$
+  `;
   await sql`
     CREATE TABLE IF NOT EXISTS sessions (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -208,6 +229,19 @@ async function initialize() {
   await sql`CREATE INDEX IF NOT EXISTS billing_payments_order_id_idx ON billing_payments(order_id, created_at DESC)`;
   await sql`CREATE INDEX IF NOT EXISTS access_grants_user_id_idx ON access_grants(user_id, ends_at DESC)`;
   await sql`CREATE INDEX IF NOT EXISTS webhook_events_pending_idx ON webhook_events(processed_at, created_at)`;
+  await sql`
+    UPDATE users u
+    SET role = 'subscriber', updated_at = now()
+    WHERE u.role = 'user'
+      AND EXISTS (
+        SELECT 1
+        FROM access_grants g
+        JOIN billing_payments p ON p.id = g.payment_id
+        WHERE g.user_id = u.id
+          AND g.revoked_at IS NULL
+          AND p.status = 'approved'
+      )
+  `;
 
   const adminEmail = normalizeEmail(process.env.SUPERADMIN_EMAIL || "comercial@rendechapa.com.br");
   const adminPassword = process.env.SUPERADMIN_PASSWORD;

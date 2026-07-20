@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "../../../lib/auth";
 import { issueAccountToken } from "../../../lib/account-tokens";
-import { ensureDatabase, getSql, type UserRole, type UserStatus } from "../../../lib/database";
+import { ensureDatabase, getSql, isUserRole, type UserRole, type UserStatus } from "../../../lib/database";
 import { sendAccountInviteEmail } from "../../../lib/mail";
 import { hashPassword, normalizeEmail, createToken } from "../../../lib/security";
 import { getAppBaseUrl } from "../../../lib/billing";
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     const body = await request.json() as { name?: string; email?: string; role?: UserRole };
     const name = body.name?.trim() || "";
     const email = normalizeEmail(body.email || "");
-    const role: UserRole = ["user", "admin", "superadmin"].includes(body.role || "") ? body.role! : "user";
+    const role: UserRole = isUserRole(body.role) ? body.role : "user";
     if (name.length < 2 || !/^\S+@\S+\.\S+$/.test(email)) return NextResponse.json({ error: "Preencha nome e e-mail válidos." }, { status: 400 });
     await ensureDatabase();
     const sql = getSql();
@@ -68,7 +68,7 @@ export async function PATCH(request: Request) {
       if (Number(count[0].total) <= 1) return NextResponse.json({ error: "É necessário manter pelo menos um superadmin ativo." }, { status: 400 });
     }
     const status: UserStatus | null = body.status && ["pending", "active", "blocked"].includes(body.status) ? body.status : null;
-    const role: UserRole | null = body.role && ["user", "admin", "superadmin"].includes(body.role) ? body.role : null;
+    const role: UserRole | null = isUserRole(body.role) ? body.role : null;
     if (!status && !role) return NextResponse.json({ error: "Nenhuma alteração válida." }, { status: 400 });
     await sql.begin(async (transaction) => {
       if (status) await transaction`UPDATE users SET status = ${status}, updated_at = now() WHERE id = ${userId}`;

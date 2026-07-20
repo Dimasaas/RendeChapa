@@ -76,5 +76,6 @@ Para restaurar, valide primeiro o arquivo e use uma janela de manutenção. Não
 - Tokens de confirmação e recuperação são de uso único e expiram.
 - O último superadmin não pode ser rebaixado ou excluído.
 - O retorno do navegador não concede acesso: a liberação depende da resposta autenticada da API e da conciliação do pagamento.
+- Pagamentos aprovados promovem contas comuns ao cargo `subscriber` (Assinante). O cargo identifica o cliente, mas não substitui `access_expires_at`: vencido o período, o otimizador continua bloqueado até uma nova compra.
 - O preço é mantido no servidor em centavos e o mesmo pedido não concede acesso duas vezes.
 - Projetos do otimizador continuam em `localStorage`; a migração para projetos sincronizados é uma evolução separada.

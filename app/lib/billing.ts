@@ -204,6 +204,12 @@ export async function processMercadoPagoPayment(payment: MercadoPagoPayment) {
         const users = await transaction`SELECT access_expires_at FROM users WHERE id = ${userId} LIMIT 1`;
         accessExpiresAt = users[0]?.accessExpiresAt ? new Date(String(users[0].accessExpiresAt)) : null;
       }
+      await transaction`
+        UPDATE users
+        SET role = CASE WHEN role = 'user' THEN 'subscriber' ELSE role END,
+            updated_at = now()
+        WHERE id = ${userId}
+      `;
     } else if ((status === "refunded" || status === "charged_back") && userId) {
       await transaction`
         UPDATE access_grants

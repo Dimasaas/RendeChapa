@@ -6,7 +6,7 @@ type AdminUser = {
   id: string;
   name: string;
   email: string;
-  role: "user" | "admin" | "superadmin";
+  role: "user" | "subscriber" | "admin" | "superadmin";
   status: "pending" | "active" | "blocked";
   emailVerifiedAt: string | null;
   lastLoginAt: string | null;
@@ -123,7 +123,7 @@ export default function AdminPanel({ currentUserId, initialUsers, initialTotals 
               <td><div className="user-identity"><span>{user.name.slice(0, 2).toUpperCase()}</span><div><b>{user.name}</b><small>{user.email}</small></div></div></td>
               <td><span className={`status-badge ${user.status}`}>{statusLabel[user.status]}</span></td>
               <td><span className={`access-badge ${accessState}`}>{accessState === "admin" ? "Administrativo" : accessState === "active" ? `Até ${date(user.accessExpiresAt)}` : accessState === "expired" ? "Vencido" : "Sem pagamento"}</span></td>
-              <td><select disabled={busyId === user.id || user.id === currentUserId} value={user.role} onChange={(event) => updateUser(user.id, { role: event.target.value })}><option value="user">Usuário</option><option value="admin">Administrador</option><option value="superadmin">Superadmin</option></select></td>
+              <td><select disabled={busyId === user.id || user.id === currentUserId} value={user.role} onChange={(event) => updateUser(user.id, { role: event.target.value })}><option value="user">Usuário</option><option value="subscriber">Assinante</option><option value="admin">Administrador</option><option value="superadmin">Superadmin</option></select></td>
               <td><span className="table-date">{date(user.lastLoginAt)}</span></td>
               <td><div className="table-actions">{user.status === "blocked" ? <button disabled={busyId === user.id} onClick={() => updateUser(user.id, { status: "active" })}>Desbloquear</button> : <button disabled={busyId === user.id || user.id === currentUserId} onClick={() => updateUser(user.id, { status: "blocked" })}>Bloquear</button>}<button className="danger-link" disabled={busyId === user.id || user.id === currentUserId} onClick={() => deleteUser(user)}>Excluir</button></div></td>
             </tr>;
@@ -139,7 +139,7 @@ export default function AdminPanel({ currentUserId, initialUsers, initialTotals 
         <form className="auth-form" onSubmit={createUser}>
           <label><span>Nome completo</span><input name="name" required minLength={2} /></label>
           <label><span>E-mail</span><input name="email" type="email" required /></label>
-          <label><span>Permissão inicial</span><select name="role" defaultValue="user"><option value="user">Usuário</option><option value="admin">Administrador</option><option value="superadmin">Superadmin</option></select></label>
+          <label><span>Permissão inicial</span><select name="role" defaultValue="user"><option value="user">Usuário</option><option value="subscriber">Assinante</option><option value="admin">Administrador</option><option value="superadmin">Superadmin</option></select></label>
           {error && <div className="form-alert error">{error}</div>}
           <div className="modal-actions"><button type="button" className="site-button ghost" onClick={() => setShowCreate(false)}>Cancelar</button><button className="site-button" disabled={busyId === "create"}>{busyId === "create" ? "Criando..." : "Criar e enviar convite"}</button></div>
         </form>
