@@ -242,6 +242,11 @@ async function initialize() {
           AND p.status = 'approved'
       )
   `;
+  await sql`
+    UPDATE users
+    SET access_expires_at = now() + interval '30 days', updated_at = now()
+    WHERE role = 'subscriber' AND access_expires_at IS NULL
+  `;
 
   const adminEmail = normalizeEmail(process.env.SUPERADMIN_EMAIL || "comercial@rendechapa.com.br");
   const adminPassword = process.env.SUPERADMIN_PASSWORD;

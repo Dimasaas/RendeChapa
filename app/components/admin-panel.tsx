@@ -72,13 +72,13 @@ export default function AdminPanel({ currentUserId, initialUsers, initialTotals 
     setError("");
     setBusyId(userId);
     const response = await fetch("/api/admin/users", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId, ...changes }) });
-    const data = await response.json() as { error?: string };
+    const data = await response.json() as { error?: string; message?: string };
     setBusyId(null);
     if (!response.ok) {
       setError(data.error || "Não foi possível atualizar.");
       return;
     }
-    await refresh("Conta atualizada.");
+    await refresh(data.message || "Conta atualizada.");
   }
 
   async function deleteUser(user: AdminUser) {

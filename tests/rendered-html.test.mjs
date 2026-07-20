@@ -62,6 +62,7 @@ test("approved customers become subscribers and the role is manageable by supera
   ]);
   assert.match(database, /"subscriber"/);
   assert.match(database, /SET role = 'subscriber'/);
+  assert.match(database, /WHERE role = 'subscriber' AND access_expires_at IS NULL/);
   assert.match(billing, /role = CASE WHEN role = 'user' THEN 'subscriber' ELSE role END/);
   assert.match(adminPanel, /<option value="subscriber">Assinante<\/option>/);
 });

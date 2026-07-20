@@ -9,7 +9,7 @@ RendeChapa é uma aplicação web para criar planos técnicos de corte de chapas
 - sessões persistentes e senhas protegidas com scrypt;
 - painel do cliente em `/painel`;
 - pagamento único de R$ 49,90 pelo Mercado Pago Payment Brick, com 30 dias de acesso;
-- cargo Assinante atribuído automaticamente após pagamento aprovado, sem acesso administrativo e sempre sujeito à validade comercial de 30 dias;
+- cargo Assinante atribuído automaticamente após pagamento aprovado ou manualmente pelo superadmin, sem acesso administrativo e sempre sujeito à validade comercial de 30 dias;
 - bloqueio do otimizador no vencimento e renovação sem cobrança automática;
 - painel superadmin em `/admin`, com criação, bloqueio, desbloqueio, alteração de perfil e exclusão de contas;
 - convites de conta e mensagens transacionais enviados por `comercial@rendechapa.com.br`;
