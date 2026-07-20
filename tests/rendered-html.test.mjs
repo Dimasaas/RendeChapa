@@ -45,6 +45,15 @@ test("production UI keeps the precision and stale-result safeguards", async () =
   assert.match(optimizer, /localBladeOffset/);
 });
 
+test("successful registration redirects to login with activation guidance", async () => {
+  const [form, loginPage] = await Promise.all([
+    readFile(new URL("../app/components/auth-form.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/entrar/page.tsx", import.meta.url), "utf8"),
+  ]);
+  assert.match(form, /mode === "register"[\s\S]*window\.location\.href = "\/entrar\?cadastro=sucesso"/);
+  assert.match(loginPage, /Confira seu e-mail para ativá-la antes de entrar/);
+});
+
 test("30-day access starts now when expired and stacks after an active period", () => {
   const approvedAt = new Date("2026-07-17T12:00:00.000Z");
   const expired = calculateAccessWindow(new Date("2026-07-10T12:00:00.000Z"), approvedAt);

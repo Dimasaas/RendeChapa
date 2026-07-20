@@ -5,10 +5,10 @@ import { FormEvent, useState } from "react";
 
 type Mode = "login" | "register" | "forgot" | "reset";
 
-export default function AuthForm({ mode, token, returnTo }: { mode: Mode; token?: string; returnTo?: string }) {
+export default function AuthForm({ mode, token, returnTo, initialMessage }: { mode: Mode; token?: string; returnTo?: string; initialMessage?: string }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useState(initialMessage || "");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -26,6 +26,10 @@ export default function AuthForm({ mode, token, returnTo }: { mode: Mode; token?
       if (mode === "login") {
         const safeReturnTo = returnTo?.startsWith("/") && !returnTo.startsWith("//") && !returnTo.includes("\\") ? returnTo : "/painel";
         window.location.href = safeReturnTo;
+        return;
+      }
+      if (mode === "register") {
+        window.location.href = "/entrar?cadastro=sucesso";
         return;
       }
       setSuccess(data.message || "Tudo certo.");
