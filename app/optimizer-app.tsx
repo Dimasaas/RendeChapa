@@ -369,7 +369,14 @@ export default function Home() {
     flash("Projeto carregado e recalculado.");
   };
 
-  const calculate = async () => {
+  const handleStrategyChange = (newStrategy: CutStrategy) => {
+    setStrategy(newStrategy);
+    if (result) {
+      calculate(newStrategy);
+    }
+  };
+
+  const calculate = async (forcedStrategy?: CutStrategy) => {
     setError("");
     const usableWidth = boardWidth - trim * 2;
     const usableHeight = boardHeight - trim * 2;
@@ -403,13 +410,17 @@ export default function Home() {
       setError(`${invalid.name} não cabe na área útil da chapa.`);
       return;
     }
-    const context = makeSnapshot();
+    const activeStrategy = forcedStrategy || strategy;
+    const context: ProjectSnapshot = {
+      ...currentSnapshot,
+      strategy: activeStrategy,
+    };
     const requestSignature = projectSignature(context);
     setIsOptimizing(true);
     const runId = ++optimizationRunRef.current;
     let nextResult: OptimizationResult;
     try {
-      nextResult = await optimizeInWorker(rows, boardWidth, boardHeight, kerf, trim, strategy);
+      nextResult = await optimizeInWorker(rows, boardWidth, boardHeight, kerf, trim, activeStrategy);
     } catch (requestError) {
       if (runId === optimizationRunRef.current) {
         setIsOptimizing(false);
@@ -776,14 +787,14 @@ export default function Home() {
                     <div
                       key={strat.id}
                       className={`strategy-option ${strategy === strat.id ? "active" : ""}`}
-                      onClick={() => setStrategy(strat.id)}
+                      onClick={() => handleStrategyChange(strat.id)}
                     >
                       <input
                         type="radio"
                         name="strategy"
                         className="strategy-radio"
                         checked={strategy === strat.id}
-                        onChange={() => setStrategy(strat.id)}
+                        onChange={() => handleStrategyChange(strat.id)}
                       />
                       <div className="strategy-info">
                         <span className="strategy-name">{strat.name}</span>
