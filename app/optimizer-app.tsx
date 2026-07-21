@@ -853,7 +853,6 @@ export default function Home() {
               <div className="summary-strip">
                 <article className="summary-emphasis"><span>Chapas</span><strong>{result.sheets.length}</strong><small>{fmt(resultContext.boardWidth)} × {fmt(resultContext.boardHeight)} cm</small></article>
                 <article><span>Peças posicionadas</span><strong>{result.totalPieces}</strong><small>{result.totalPieces}/{result.totalPieces} posicionadas e validadas</small></article>
-                <article><span>Aproveitamento bruto</span><strong>{fmt(result.efficiency)}%</strong><div className="metric-progress" role="progressbar" aria-label="Aproveitamento" aria-valuenow={Math.round(result.efficiency)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${Math.min(100, result.efficiency)}%` }} /></div></article>
                 <article><span>Operações</span><strong>{result.totalCutCount}</strong><small>{fmt(result.totalCutLength / 100, 2)} m lineares</small></article>
               </div>
 
