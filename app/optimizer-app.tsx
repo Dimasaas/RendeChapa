@@ -377,6 +377,13 @@ export default function Home() {
   };
 
   const calculate = async (forcedStrategy?: CutStrategy, skipViewTransition = false) => {
+    if (!forcedStrategy && result && resultContext && !planStale) {
+      if (!skipViewTransition) {
+        setActiveView("plan");
+        window.setTimeout(() => resultTitleRef.current?.focus(), 40);
+      }
+      return;
+    }
     setError("");
     const usableWidth = boardWidth - trim * 2;
     const usableHeight = boardHeight - trim * 2;
