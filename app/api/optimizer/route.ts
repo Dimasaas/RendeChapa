@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser, hasActiveAccess } from "../../lib/auth";
-import { optimize, type PieceRow } from "../../optimizer";
+import { optimize, type PieceRow, type CutStrategy } from "../../optimizer";
 
 export const runtime = "nodejs";
 
@@ -10,12 +10,14 @@ type OptimizationRequest = {
   boardHeight?: number;
   kerf?: number;
   trim?: number;
+  strategy?: CutStrategy;
 };
 
 const precise = (value: number) => Number.isFinite(value) && Math.abs(value * 100 - Math.round(value * 100)) < 1e-7;
 
 function validRequest(body: OptimizationRequest) {
-  const { rows, boardWidth, boardHeight, kerf, trim } = body;
+  const { rows, boardWidth, boardHeight, kerf, trim, strategy } = body;
+  if (strategy !== undefined && strategy !== "economica" && strategy !== "equilibrada" && strategy !== "facil") return false;
   if (!Array.isArray(rows) || rows.length < 1 || rows.length > 200) return false;
   if (![boardWidth, boardHeight, kerf, trim].every((value) => typeof value === "number" && precise(value))) return false;
   if (!boardWidth || !boardHeight || boardWidth <= 0 || boardHeight <= 0 || boardWidth > 100_000 || boardHeight > 100_000) return false;
@@ -41,7 +43,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json() as OptimizationRequest;
     if (!validRequest(body)) return NextResponse.json({ error: "Dados de corte inválidos ou acima dos limites de segurança." }, { status: 400 });
-    const result = optimize(body.rows!, body.boardWidth!, body.boardHeight!, body.kerf!, body.trim!);
+    const result = optimize(body.rows!, body.boardWidth!, body.boardHeight!, body.kerf!, body.trim!, body.strategy || "equilibrada");
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("optimizer_api_error", error);

@@ -1,4 +1,5 @@
 export type RotationMode = "free" | "locked";
+export type CutStrategy = "economica" | "equilibrada" | "facil";
 
 export type PieceRow = {
   id: number;
@@ -80,6 +81,7 @@ export type OptimizationResult = {
     exploredStates: number;
     valid: boolean;
     optimalSheetCount: boolean;
+    strategy?: CutStrategy;
   };
 };
 
@@ -274,7 +276,7 @@ function candidateKey(candidate: Candidate) {
   return `${candidate.pieceIndex}:${candidate.rectIndex}:${candidate.px}:${candidate.py}:${candidate.pw}:${candidate.ph}:${children}`;
 }
 
-function enumerateCandidates(state: SearchState, kerf: number, limit: number) {
+function enumerateCandidates(state: SearchState, kerf: number, limit: number, strategy: CutStrategy) {
   const sheet = state.sheets[state.sheets.length - 1];
   const candidates: Candidate[] = [];
   const usedTypes = new Set<string>();
@@ -314,13 +316,35 @@ function enumerateCandidates(state: SearchState, kerf: number, limit: number) {
   const unique = new Map<string, Candidate>();
   candidates.forEach((candidate) => unique.set(candidateKey(candidate), candidate));
   const pool = Array.from(unique.values());
-  const profiles = [
-    (a: Candidate, b: Candidate) => a.waste - b.waste || a.shortSide - b.shortSide,
-    (a: Candidate, b: Candidate) => a.shortSide - b.shortSide || a.waste - b.waste,
-    (a: Candidate, b: Candidate) => b.largestChild - a.largestChild || a.waste - b.waste,
-    (a: Candidate, b: Candidate) => a.cuts.length - b.cuts.length || a.cuts.reduce((s, cut) => s + cut.length, 0) - b.cuts.reduce((s, cut) => s + cut.length, 0),
-    (a: Candidate, b: Candidate) => b.pw * b.ph - a.pw * a.ph || a.waste - b.waste,
-  ];
+
+  let profiles: ((a: Candidate, b: Candidate) => number)[];
+  if (strategy === "economica") {
+    profiles = [
+      (a: Candidate, b: Candidate) => a.waste - b.waste || a.shortSide - b.shortSide,
+      (a: Candidate, b: Candidate) => b.largestChild - a.largestChild || a.waste - b.waste,
+      (a: Candidate, b: Candidate) => b.pw * b.ph - a.pw * a.ph || a.waste - b.waste,
+      (a: Candidate, b: Candidate) => a.shortSide - b.shortSide || a.waste - b.waste,
+      (a: Candidate, b: Candidate) => a.cuts.length - b.cuts.length || a.cuts.reduce((s, cut) => s + cut.length, 0) - b.cuts.reduce((s, cut) => s + cut.length, 0),
+    ];
+  } else if (strategy === "facil") {
+    profiles = [
+      (a: Candidate, b: Candidate) => a.cuts.length - b.cuts.length || a.cuts.reduce((s, cut) => s + cut.length, 0) - b.cuts.reduce((s, cut) => s + cut.length, 0),
+      (a: Candidate, b: Candidate) => a.waste - b.waste || a.cuts.length - b.cuts.length,
+      (a: Candidate, b: Candidate) => a.shortSide - b.shortSide || a.cuts.length - b.cuts.length,
+      (a: Candidate, b: Candidate) => b.largestChild - a.largestChild || a.cuts.length - b.cuts.length,
+      (a: Candidate, b: Candidate) => b.pw * b.ph - a.pw * a.ph || a.cuts.length - b.cuts.length,
+    ];
+  } else {
+    // "equilibrada"
+    profiles = [
+      (a: Candidate, b: Candidate) => a.waste - b.waste || a.shortSide - b.shortSide,
+      (a: Candidate, b: Candidate) => a.shortSide - b.shortSide || a.waste - b.waste,
+      (a: Candidate, b: Candidate) => b.largestChild - a.largestChild || a.waste - b.waste,
+      (a: Candidate, b: Candidate) => a.cuts.length - b.cuts.length || a.cuts.reduce((s, cut) => s + cut.length, 0) - b.cuts.reduce((s, cut) => s + cut.length, 0),
+      (a: Candidate, b: Candidate) => b.pw * b.ph - a.pw * a.ph || a.waste - b.waste,
+    ];
+  }
+
   const selected: Candidate[] = [];
   const selectedKeys = new Set<string>();
   const sortedProfiles = profiles.map((profile) => [...pool].sort(profile));
@@ -401,20 +425,44 @@ function stateCutCount(state: SearchState) {
   return state.sheets.reduce((sum, sheet) => sum + sheet.cuts.length, 0);
 }
 
-function compareStates(a: SearchState, b: SearchState, usableArea: number) {
+function compareStates(a: SearchState, b: SearchState, usableArea: number, strategy: CutStrategy) {
   const estimateDifference = estimatedSheetCount(a, usableArea) - estimatedSheetCount(b, usableArea);
   if (estimateDifference !== 0) return estimateDifference;
   if (a.sheets.length !== b.sheets.length) return a.sheets.length - b.sheets.length;
-  const areaDifference = compareAreaVectors(a.sheets, b.sheets);
-  if (areaDifference !== 0) return areaDifference;
-  const cutCountDifference = stateCutCount(a) - stateCutCount(b);
-  if (cutCountDifference !== 0) return cutCountDifference;
-  const cutLengthDifference = stateCutLength(a) - stateCutLength(b);
-  if (cutLengthDifference !== 0) return cutLengthDifference;
+
+  if (strategy === "facil") {
+    const cutCountDifference = stateCutCount(a) - stateCutCount(b);
+    if (cutCountDifference !== 0) return cutCountDifference;
+    const cutLengthDifference = stateCutLength(a) - stateCutLength(b);
+    if (cutLengthDifference !== 0) return cutLengthDifference;
+    const areaDifference = compareAreaVectors(a.sheets, b.sheets);
+    if (areaDifference !== 0) return areaDifference;
+  } else if (strategy === "economica") {
+    const areaDifference = compareAreaVectors(a.sheets, b.sheets);
+    if (areaDifference !== 0) return areaDifference;
+    const aSheet = a.sheets[a.sheets.length - 1];
+    const bSheet = b.sheets[b.sheets.length - 1];
+    const largestFreeDifference = Math.max(0, ...bSheet.free.map(rectArea)) - Math.max(0, ...aSheet.free.map(rectArea));
+    if (largestFreeDifference !== 0) return largestFreeDifference;
+    const cutCountDifference = stateCutCount(a) - stateCutCount(b);
+    if (cutCountDifference !== 0) return cutCountDifference;
+    const cutLengthDifference = stateCutLength(a) - stateCutLength(b);
+    if (cutLengthDifference !== 0) return cutLengthDifference;
+  } else {
+    const areaDifference = compareAreaVectors(a.sheets, b.sheets);
+    if (areaDifference !== 0) return areaDifference;
+    const cutCountDifference = stateCutCount(a) - stateCutCount(b);
+    if (cutCountDifference !== 0) return cutCountDifference;
+    const cutLengthDifference = stateCutLength(a) - stateCutLength(b);
+    if (cutLengthDifference !== 0) return cutLengthDifference;
+    const aSheet = a.sheets[a.sheets.length - 1];
+    const bSheet = b.sheets[b.sheets.length - 1];
+    const largestFreeDifference = Math.max(0, ...bSheet.free.map(rectArea)) - Math.max(0, ...aSheet.free.map(rectArea));
+    if (largestFreeDifference !== 0) return largestFreeDifference;
+  }
+
   const aSheet = a.sheets[a.sheets.length - 1];
   const bSheet = b.sheets[b.sheets.length - 1];
-  const largestFreeDifference = Math.max(0, ...bSheet.free.map(rectArea)) - Math.max(0, ...aSheet.free.map(rectArea));
-  if (largestFreeDifference !== 0) return largestFreeDifference;
   return aSheet.free.length - bSheet.free.length;
 }
 
@@ -431,8 +479,8 @@ function stateSignature(state: SearchState) {
   return `${state.sheets.length}#${areas}#${remainingKey}#${freeKey}`;
 }
 
-function selectBeam(states: SearchState[], width: number, usableArea: number) {
-  states.sort((a, b) => compareStates(a, b, usableArea));
+function selectBeam(states: SearchState[], width: number, usableArea: number, strategy: CutStrategy) {
+  states.sort((a, b) => compareStates(a, b, usableArea, strategy));
   const result: SearchState[] = [];
   const signatures = new Set<string>();
   for (const state of states) {
@@ -445,18 +493,41 @@ function selectBeam(states: SearchState[], width: number, usableArea: number) {
   return result;
 }
 
-function compareFinalStates(a: SearchState, b: SearchState) {
+function compareFinalStates(a: SearchState, b: SearchState, strategy: CutStrategy) {
   if (a.sheets.length !== b.sheets.length) return a.sheets.length - b.sheets.length;
-  const areaDifference = compareAreaVectors(a.sheets, b.sheets);
-  if (areaDifference !== 0) return areaDifference;
-  const aCuts = stateCutCount(a);
-  const bCuts = stateCutCount(b);
-  if (aCuts !== bCuts) return aCuts - bCuts;
-  const lengthDifference = stateCutLength(a) - stateCutLength(b);
-  if (lengthDifference !== 0) return lengthDifference;
-  const aLargest = Math.max(0, ...a.sheets.flatMap((sheet) => sheet.free.map(rectArea)));
-  const bLargest = Math.max(0, ...b.sheets.flatMap((sheet) => sheet.free.map(rectArea)));
-  if (aLargest !== bLargest) return bLargest - aLargest;
+
+  if (strategy === "facil") {
+    const aCuts = stateCutCount(a);
+    const bCuts = stateCutCount(b);
+    if (aCuts !== bCuts) return aCuts - bCuts;
+    const lengthDifference = stateCutLength(a) - stateCutLength(b);
+    if (lengthDifference !== 0) return lengthDifference;
+    const areaDifference = compareAreaVectors(a.sheets, b.sheets);
+    if (areaDifference !== 0) return areaDifference;
+  } else if (strategy === "economica") {
+    const areaDifference = compareAreaVectors(a.sheets, b.sheets);
+    if (areaDifference !== 0) return areaDifference;
+    const aLargest = Math.max(0, ...a.sheets.flatMap((sheet) => sheet.free.map(rectArea)));
+    const bLargest = Math.max(0, ...b.sheets.flatMap((sheet) => sheet.free.map(rectArea)));
+    if (aLargest !== bLargest) return bLargest - aLargest;
+    const aCuts = stateCutCount(a);
+    const bCuts = stateCutCount(b);
+    if (aCuts !== bCuts) return aCuts - bCuts;
+    const lengthDifference = stateCutLength(a) - stateCutLength(b);
+    if (lengthDifference !== 0) return lengthDifference;
+  } else {
+    const areaDifference = compareAreaVectors(a.sheets, b.sheets);
+    if (areaDifference !== 0) return areaDifference;
+    const aCuts = stateCutCount(a);
+    const bCuts = stateCutCount(b);
+    if (aCuts !== bCuts) return aCuts - bCuts;
+    const lengthDifference = stateCutLength(a) - stateCutLength(b);
+    if (lengthDifference !== 0) return lengthDifference;
+    const aLargest = Math.max(0, ...a.sheets.flatMap((sheet) => sheet.free.map(rectArea)));
+    const bLargest = Math.max(0, ...b.sheets.flatMap((sheet) => sheet.free.map(rectArea)));
+    if (aLargest !== bLargest) return bLargest - aLargest;
+  }
+
   const aFragments = a.sheets.reduce((sum, sheet) => sum + sheet.free.length, 0);
   const bFragments = b.sheets.reduce((sum, sheet) => sum + sheet.free.length, 0);
   return aFragments - bFragments;
@@ -521,7 +592,7 @@ function validateState(state: SearchState, expected: IPiece[], width: number, he
   return seenUids.size === expected.length;
 }
 
-function solveBeam(pieces: IPiece[], width: number, height: number, kerf: number) {
+function solveBeam(pieces: IPiece[], width: number, height: number, kerf: number, strategy: CutStrategy) {
   const totalArea = pieces.reduce((sum, piece) => sum + areaOf(piece), 0);
   const beamWidth = pieces.length <= 20 ? 180 : pieces.length <= 45 ? 110 : pieces.length <= 100 ? 60 : 32;
   const candidateLimit = pieces.length <= 20 ? 100 : pieces.length <= 45 ? 65 : pieces.length <= 100 ? 40 : 24;
@@ -532,20 +603,20 @@ function solveBeam(pieces: IPiece[], width: number, height: number, kerf: number
     const expanded: SearchState[] = [];
     for (const state of beam) {
       let base = state;
-      let candidates = enumerateCandidates(base, kerf, candidateLimit);
+      let candidates = enumerateCandidates(base, kerf, candidateLimit, strategy);
       if (candidates.length === 0) {
         base = { ...state, sheets: [...state.sheets, blankSheet(width, height, state.sheets.length + 1)] };
-        candidates = enumerateCandidates(base, kerf, candidateLimit);
+        candidates = enumerateCandidates(base, kerf, candidateLimit, strategy);
       }
       for (const candidate of candidates) expanded.push(applyCandidate(base, candidate));
     }
     exploredStates += expanded.length;
     if (expanded.length === 0) break;
-    beam = selectBeam(expanded, beamWidth, width * height);
+    beam = selectBeam(expanded, beamWidth, width * height, strategy);
   }
 
   const finals = beam.filter((state) => state.remaining.length === 0 && validateState(state, pieces, width, height, kerf));
-  finals.sort(compareFinalStates);
+  finals.sort((a, b) => compareFinalStates(a, b, strategy));
   return { state: finals[0], exploredStates };
 }
 
@@ -684,7 +755,14 @@ function convertSheet(sheet: ISheet, boardWidth: number, boardHeight: number, tr
   };
 }
 
-export function optimize(rows: PieceRow[], boardWidth: number, boardHeight: number, kerf: number, trim: number): OptimizationResult {
+export function optimize(
+  rows: PieceRow[],
+  boardWidth: number,
+  boardHeight: number,
+  kerf: number,
+  trim: number,
+  strategy: CutStrategy = "equilibrada",
+): OptimizationResult {
   const boardWidthUnit = toUnit(boardWidth);
   const boardHeightUnit = toUnit(boardHeight);
   const trimUnit = toUnit(trim);
@@ -700,7 +778,7 @@ export function optimize(rows: PieceRow[], boardWidth: number, boardHeight: numb
   const areaBound = usableWidth * usableHeight > 0 ? Math.ceil(totalArea / (usableWidth * usableHeight)) : 0;
   const incompatibilityBound = pieces.length ? incompatibilityLowerBound(pieces, usableWidth, usableHeight, kerfUnit) : 0;
   const lowerBound = Math.max(areaBound, incompatibilityBound);
-  const solved = pieces.length && usableWidth > 0 && usableHeight > 0 ? solveBeam(pieces, usableWidth, usableHeight, kerfUnit) : { state: undefined, exploredStates: 0 };
+  const solved = pieces.length && usableWidth > 0 && usableHeight > 0 ? solveBeam(pieces, usableWidth, usableHeight, kerfUnit, strategy) : { state: undefined, exploredStates: 0 };
   const valid = Boolean(solved.state && validateState(solved.state, pieces, usableWidth, usableHeight, kerfUnit));
   const sheets = valid && solved.state ? solved.state.sheets.map((sheet) => convertSheet(sheet, normalizedBoardWidth, normalizedBoardHeight, normalizedTrim, normalizedKerf)) : [];
   const sheetArea = normalizedBoardWidth * normalizedBoardHeight;
@@ -726,6 +804,7 @@ export function optimize(rows: PieceRow[], boardWidth: number, boardHeight: numb
       exploredStates: solved.exploredStates,
       valid,
       optimalSheetCount: valid && sheets.length === lowerBound,
+      strategy,
     },
   };
 }

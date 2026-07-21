@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import BrandMark from "./components/brand-mark";
 import Link from "next/link";
 import TechnicalCanvas from "./technical-canvas";
-import type { CutLine, OptimizationResult, PieceRow, RotationMode } from "./optimizer";
+import type { CutLine, OptimizationResult, PieceRow, RotationMode, CutStrategy } from "./optimizer";
 
 type ProjectSnapshot = {
   projectName: string;
@@ -15,13 +15,14 @@ type ProjectSnapshot = {
   kerf: number;
   trim: number;
   utilizationTarget: number;
+  strategy?: CutStrategy;
   sheetPrice: number;
   cutPrice: number;
   rows: PieceRow[];
 };
 type ResultContext = ProjectSnapshot & { signature: string; generatedAt: string };
 type SavedProject = { id: string; updatedAt: string; data: ProjectSnapshot };
-type AppView = "input" | "plan" | "analysis";
+type AppView = "input" | "plan";
 
 const STORAGE_KEY = "rendechapa-projetos-v1";
 const LEGACY_STORAGE_KEYS = ["riscou-projetos-v1", "plano-corte-projetos-v1"];
@@ -32,11 +33,28 @@ const DEFAULT_PIECES: PieceRow[] = [
   { id: 3, name: "Peça 100 × 45", width: 100, height: 45, qty: 6, color: PALETTE[2], rotation: "free" },
 ];
 
+const STRATEGIES = [
+  {
+    id: "economica",
+    name: "Mais econômica",
+    desc: "Foca em preencher a chapa com o máximo de peças antes de abrir a próxima.",
+  },
+  {
+    id: "equilibrada",
+    name: "Equilibrada",
+    desc: "Foca em manter um bom aproveitamento da chapa, mas facilitando a execução dos cortes.",
+  },
+  {
+    id: "facil",
+    name: "Mais fácil",
+    desc: "Prioriza a facilidade e menor número de cortes, aceitando um pouco mais de sobra.",
+  },
+] as const;
+
 const fmt = (value: number, digits = 1) => new Intl.NumberFormat("pt-BR", {
   minimumFractionDigits: 0,
   maximumFractionDigits: digits,
 }).format(value);
-const money = (value: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
 const normalizeHeader = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const slug = (value: string) => value.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "rendechapa";
 
@@ -56,13 +74,12 @@ function alphaLabel(value: number) {
 }
 
 const hasCentimeterPrecision = (value: number) => Number.isFinite(value) && Math.abs(value * 100 - Math.round(value * 100)) < 1e-7;
-const normalizedPercent = (value: number) => Math.min(100, Math.max(1, value || 80));
 
-function optimizeInWorker(rows: PieceRow[], boardWidth: number, boardHeight: number, kerf: number, trim: number) {
+function optimizeInWorker(rows: PieceRow[], boardWidth: number, boardHeight: number, kerf: number, trim: number, strategy: CutStrategy) {
   return fetch("/api/optimizer", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ rows, boardWidth, boardHeight, kerf, trim }),
+    body: JSON.stringify({ rows, boardWidth, boardHeight, kerf, trim, strategy }),
   }).then(async (response) => {
     const data = await response.json() as OptimizationResult & { error?: string };
     if (response.status === 401) {
@@ -125,8 +142,9 @@ export default function Home() {
   const [kerf, setKerf] = useState(0.3);
   const [trim, setTrim] = useState(0);
   const [utilizationTarget, setUtilizationTarget] = useState(80);
-  const [sheetPrice, setSheetPrice] = useState(240);
-  const [cutPrice, setCutPrice] = useState(2.5);
+  const [strategy, setStrategy] = useState<CutStrategy>("equilibrada");
+  const [sheetPrice, setSheetPrice] = useState(0);
+  const [cutPrice, setCutPrice] = useState(0);
   const [rows, setRows] = useState<PieceRow[]>(DEFAULT_PIECES);
   const [result, setResult] = useState<OptimizationResult | null>(null);
   const [resultContext, setResultContext] = useState<ResultContext | null>(null);
@@ -151,10 +169,11 @@ export default function Home() {
     kerf,
     trim,
     utilizationTarget,
+    strategy,
     sheetPrice,
     cutPrice,
     rows,
-  }), [projectName, clientName, material, boardWidth, boardHeight, kerf, trim, utilizationTarget, sheetPrice, cutPrice, rows]);
+  }), [projectName, clientName, material, boardWidth, boardHeight, kerf, trim, utilizationTarget, strategy, sheetPrice, cutPrice, rows]);
   const currentSignature = useMemo(
     () => projectSignature(currentSnapshot),
     [currentSnapshot],
@@ -185,11 +204,11 @@ export default function Home() {
     const initialSnapshot: ProjectSnapshot = {
       projectName: "Cozinha — orçamento inicial", clientName: "", material: "MDF 18 mm",
       boardWidth: 275, boardHeight: 185, kerf: 0.3, trim: 0, utilizationTarget: 80,
-      sheetPrice: 240, cutPrice: 2.5, rows: DEFAULT_PIECES,
+      strategy: "equilibrada", sheetPrice: 0, cutPrice: 0, rows: DEFAULT_PIECES,
     };
     const signature = projectSignature(initialSnapshot);
     let active = true;
-    optimizeInWorker(DEFAULT_PIECES, 275, 185, 0.3, 0).then((nextResult) => {
+    optimizeInWorker(DEFAULT_PIECES, 275, 185, 0.3, 0, "equilibrada").then((nextResult) => {
       if (!active || runId !== optimizationRunRef.current) return;
       if (nextResult.solver.valid) {
         setResult(nextResult);
@@ -208,7 +227,6 @@ export default function Home() {
   }, []);
 
   const totalRequested = rows.reduce((sum, row) => sum + Math.max(0, Math.floor(row.qty || 0)), 0);
-  const planTarget = normalizedPercent(resultContext?.utilizationTarget ?? utilizationTarget);
   const planStale = Boolean(result && resultContext && resultContext.signature !== currentSignature);
   const activeSheet = result?.sheets[activeSheetIndex] ?? null;
   const selectedCut = activeSheet?.cuts.find((cut) => cut.order === selectedCutOrder) ?? null;
@@ -233,8 +251,7 @@ export default function Home() {
     return { sheetStats, largestOffcut, rotatedCount, areaLowerBound, materialCost, cuttingCost, estimatedCost: materialCost + cuttingCost };
   }, [result, resultContext]);
 
-  const targetReached = Boolean(result && result.efficiency >= planTarget);
-  const minimumAdditionalArea = result ? Math.max(0, result.sheetArea * result.sheets.length * planTarget / 100 - result.totalArea) : 0;
+
 
   const flash = (message: string) => {
     setNotice(message);
@@ -286,8 +303,9 @@ export default function Home() {
       kerf: data.kerf,
       trim: data.trim ?? 0,
       utilizationTarget: data.utilizationTarget ?? 80,
-      sheetPrice: data.sheetPrice ?? 0,
-      cutPrice: data.cutPrice ?? 0,
+      strategy: data.strategy ?? "equilibrada",
+      sheetPrice: 0,
+      cutPrice: 0,
       rows: normalizedRows,
     };
     setError("");
@@ -299,8 +317,9 @@ export default function Home() {
     setKerf(loadedSnapshot.kerf);
     setTrim(loadedSnapshot.trim);
     setUtilizationTarget(loadedSnapshot.utilizationTarget);
-    setSheetPrice(loadedSnapshot.sheetPrice);
-    setCutPrice(loadedSnapshot.cutPrice);
+    setStrategy(loadedSnapshot.strategy ?? "equilibrada");
+    setSheetPrice(0);
+    setCutPrice(0);
     setRows(normalizedRows);
     setActiveProjectId(id);
     setActiveView("input");
@@ -316,7 +335,7 @@ export default function Home() {
     const runId = ++optimizationRunRef.current;
     let nextResult: OptimizationResult;
     try {
-      nextResult = await optimizeInWorker(normalizedRows, loadedSnapshot.boardWidth, loadedSnapshot.boardHeight, loadedSnapshot.kerf, loadedSnapshot.trim);
+      nextResult = await optimizeInWorker(normalizedRows, loadedSnapshot.boardWidth, loadedSnapshot.boardHeight, loadedSnapshot.kerf, loadedSnapshot.trim, loadedSnapshot.strategy ?? "equilibrada");
     } catch (requestError) {
       if (runId === optimizationRunRef.current) {
         setIsOptimizing(false);
@@ -362,8 +381,8 @@ export default function Home() {
       setError("Use no máximo duas casas decimais nas medidas da chapa, no refilo e na serra (precisão de 0,01 cm).");
       return;
     }
-    if (!Number.isFinite(utilizationTarget) || utilizationTarget < 1 || utilizationTarget > 100 || !Number.isFinite(sheetPrice) || sheetPrice < 0 || !Number.isFinite(cutPrice) || cutPrice < 0) {
-      setError("Confira a meta de aproveitamento e os valores de custo.");
+    if (!Number.isFinite(utilizationTarget) || utilizationTarget < 1 || utilizationTarget > 100) {
+      setError("Confira a meta de aproveitamento.");
       return;
     }
     const invalidInputIndex = rows.findIndex((row) => !row.name.trim() || !Number.isFinite(row.width) || !Number.isFinite(row.height) || !hasCentimeterPrecision(row.width) || !hasCentimeterPrecision(row.height) || row.width <= 0 || row.height <= 0 || !Number.isInteger(row.qty) || row.qty <= 0);
@@ -390,7 +409,7 @@ export default function Home() {
     const runId = ++optimizationRunRef.current;
     let nextResult: OptimizationResult;
     try {
-      nextResult = await optimizeInWorker(rows, boardWidth, boardHeight, kerf, trim);
+      nextResult = await optimizeInWorker(rows, boardWidth, boardHeight, kerf, trim, strategy);
     } catch (requestError) {
       if (runId === optimizationRunRef.current) {
         setIsOptimizing(false);
@@ -701,7 +720,6 @@ export default function Home() {
         <nav className="app-tabs" aria-label="Etapas do projeto">
           <button aria-current={activeView === "input" ? "page" : undefined} className={activeView === "input" ? "active" : ""} onClick={() => setActiveView("input")}><span>01</span> Entrada</button>
           <button aria-current={activeView === "plan" ? "page" : undefined} className={activeView === "plan" ? "active" : ""} onClick={() => setActiveView("plan")}><span>02</span> Plano</button>
-          <button aria-current={activeView === "analysis" ? "page" : undefined} className={activeView === "analysis" ? "active" : ""} onClick={() => setActiveView("analysis")} disabled={!result}><span>03</span> Análise</button>
         </nav>
         <div className="local-status"><i /> <Link href="/painel">Minha conta</Link></div>
       </header>
@@ -750,11 +768,30 @@ export default function Home() {
             </section>
 
             <section className="form-card" aria-labelledby="budget-title">
-              <div className="card-heading"><span className="card-number">02</span><div><h3 id="budget-title">Meta e orçamento</h3><p>Parâmetros comerciais</p></div></div>
-              <label className="field full"><span>Meta de aproveitamento</span><div className="unit-input"><input type="number" min="1" max="100" step="1" value={utilizationTarget} onChange={(event) => setUtilizationTarget(Number(event.target.value))} /><em>%</em></div></label>
-              <div className="field-row">
-                <label className="field"><span>Preço da chapa</span><div className="unit-input"><em>R$</em><input type="number" min="0" step="1" value={sheetPrice} onChange={(event) => setSheetPrice(Number(event.target.value))} /></div></label>
-                <label className="field"><span>Corte por metro</span><div className="unit-input"><em>R$</em><input type="number" min="0" step="0.1" value={cutPrice} onChange={(event) => setCutPrice(Number(event.target.value))} /></div></label>
+              <div className="card-heading"><span className="card-number">02</span><div><h3 id="budget-title">Estratégia de corte</h3><p>Objetivo do cálculo</p></div></div>
+              <div className="field full" style={{ marginBottom: "18px" }}>
+                <span>Estratégia de otimização</span>
+                <div className="strategy-group">
+                  {STRATEGIES.map((strat) => (
+                    <div
+                      key={strat.id}
+                      className={`strategy-option ${strategy === strat.id ? "active" : ""}`}
+                      onClick={() => setStrategy(strat.id)}
+                    >
+                      <input
+                        type="radio"
+                        name="strategy"
+                        className="strategy-radio"
+                        checked={strategy === strat.id}
+                        onChange={() => setStrategy(strat.id)}
+                      />
+                      <div className="strategy-info">
+                        <span className="strategy-name">{strat.name}</span>
+                        <span className="strategy-desc">{strat.desc}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
               <div className="machine-note"><b>Coordenadas de fábrica</b><p>Origem no canto superior esquerdo. O plano considera a perda real da lâmina e indica de que lado ela deve ficar.</p></div>
             </section>
@@ -805,9 +842,8 @@ export default function Home() {
               <div className="summary-strip">
                 <article className="summary-emphasis"><span>Chapas</span><strong>{result.sheets.length}</strong><small>{fmt(resultContext.boardWidth)} × {fmt(resultContext.boardHeight)} cm</small></article>
                 <article><span>Peças posicionadas</span><strong>{result.totalPieces}</strong><small>{result.totalPieces}/{result.totalPieces} posicionadas e validadas</small></article>
-                <article><span>Aproveitamento bruto</span><strong>{fmt(result.efficiency)}%</strong><div className="metric-progress" role="progressbar" aria-label="Aproveitamento" aria-valuenow={Math.round(result.efficiency)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${Math.min(100, result.efficiency)}%` }} /></div><small>meta do cálculo {fmt(planTarget)}%</small></article>
+                <article><span>Aproveitamento bruto</span><strong>{fmt(result.efficiency)}%</strong><div className="metric-progress" role="progressbar" aria-label="Aproveitamento" aria-valuenow={Math.round(result.efficiency)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${Math.min(100, result.efficiency)}%` }} /></div><small>estratégia: {resultContext.strategy === "economica" ? "mais econômica" : resultContext.strategy === "facil" ? "mais fácil" : "equilibrada"}</small></article>
                 <article><span>Operações</span><strong>{result.totalCutCount}</strong><small>{fmt(result.totalCutLength / 100, 2)} m lineares</small></article>
-                <article><span>Custo estimado</span><strong>{money(analysis.estimatedCost)}</strong><small>{money(analysis.materialCost)} material + {money(analysis.cuttingCost)} corte</small></article>
               </div>
 
               <div className="sheet-selector" aria-label="Selecionar chapa">
@@ -840,14 +876,33 @@ export default function Home() {
                       <span className="kicker">POR QUE ESTE PLANO VENCEU</span>
                       <h3>Decisão em ordem de prioridade</h3>
                       <ol>
-                        <li><span>1</span><div><b>Menor número de chapas</b><p>{result.solver.optimalSheetCount ? `${result.sheets.length} é o mínimo comprovado pelo limite geométrico.` : `${result.sheets.length} foi o menor total encontrado pela busca.`}</p></div></li>
-                        <li><span>2</span><div><b>Esgotar encaixes na chapa atual</b><p>A busca só abriu a seguinte quando nenhuma peça restante cabia nas sobras retangulares do estado atual. A chapa 1 terminou com {fmt(analysis.sheetStats[0]?.utilization ?? 0)}%.</p></div></li>
-                        <li><span>3</span><div><b>Reduzir operações</b><p>{result.totalCutCount} cortes, incluindo {resultContext.trim > 0 ? "os refilos" : "apenas cortes de produção"}.</p></div></li>
-                        <li><span>4</span><div><b>Encurtar a linha de corte</b><p>{fmt(result.totalCutLength / 100, 2)} m de linha de corte calculada.</p></div></li>
-                        <li><span>5</span><div><b>Preservar regiões livres</b><p>{analysis.largestOffcut ? `Maior região livre deste plano: ${fmt(analysis.largestOffcut.w, 2)} × ${fmt(analysis.largestOffcut.h, 2)} cm.` : "Nenhuma região livre retangular registrada."}</p></div></li>
+                        {resultContext.strategy === "facil" ? (
+                          <>
+                            <li><span>1</span><div><b>Menor número de chapas</b><p>{result.solver.optimalSheetCount ? `${result.sheets.length} é o mínimo comprovado pelo limite geométrico.` : `${result.sheets.length} foi o menor total encontrado pela busca.`}</p></div></li>
+                            <li><span>2</span><div><b>Reduzir operações (cortes)</b><p>A prioridade foi minimizar a quantidade de cortes para facilitar o trabalho na serra.</p></div></li>
+                            <li><span>3</span><div><b>Encurtar a linha de corte</b><p>Minimiza a metragem linear cortada para poupar desgaste e tempo.</p></div></li>
+                            <li><span>4</span><div><b>Esgotar encaixes</b><p>Preenchimento da chapa balanceado com a facilidade de corte.</p></div></li>
+                            <li><span>5</span><div><b>Preservar regiões livres</b><p>{analysis.largestOffcut ? `Maior região livre deste plano: ${fmt(analysis.largestOffcut.w, 2)} × ${fmt(analysis.largestOffcut.h, 2)} cm.` : "Nenhuma região livre retangular registrada."}</p></div></li>
+                          </>
+                        ) : resultContext.strategy === "economica" ? (
+                          <>
+                            <li><span>1</span><div><b>Menor número de chapas</b><p>{result.solver.optimalSheetCount ? `${result.sheets.length} é o mínimo comprovado pelo limite geométrico.` : `${result.sheets.length} foi o menor total encontrado pela busca.`}</p></div></li>
+                            <li><span>2</span><div><b>Aproveitamento máximo</b><p>A busca focou em preencher cada chapa com o máximo de peças antes de abrir a próxima.</p></div></li>
+                            <li><span>3</span><div><b>Preservar regiões livres</b><p>Mantém as sobras no maior tamanho retangular possível para reutilização.</p></div></li>
+                            <li><span>4</span><div><b>Reduzir operações</b><p>Cortes de produção e refilos organizados em sequência.</p></div></li>
+                            <li><span>5</span><div><b>Encurtar a linha de corte</b><p>{fmt(result.totalCutLength / 100, 2)} m de linha de corte calculada.</p></div></li>
+                          </>
+                        ) : (
+                          <>
+                            <li><span>1</span><div><b>Menor número de chapas</b><p>{result.solver.optimalSheetCount ? `${result.sheets.length} é o mínimo comprovado pelo limite geométrico.` : `${result.sheets.length} foi o menor total encontrado pela busca.`}</p></div></li>
+                            <li><span>2</span><div><b>Esgotar encaixes</b><p>A busca buscou preencher bem as chapas mas mantendo cortes fáceis de executar.</p></div></li>
+                            <li><span>3</span><div><b>Reduzir operações</b><p>{result.totalCutCount} cortes para reduzir o manuseio na oficina.</p></div></li>
+                            <li><span>4</span><div><b>Encurtar a linha de corte</b><p>{fmt(result.totalCutLength / 100, 2)} m de linha de corte calculada.</p></div></li>
+                            <li><span>5</span><div><b>Preservar regiões livres</b><p>{analysis.largestOffcut ? `Maior região livre deste plano: ${fmt(analysis.largestOffcut.w, 2)} × ${fmt(analysis.largestOffcut.h, 2)} cm.` : "Nenhuma região livre retangular registrada."}</p></div></li>
+                          </>
+                        )}
                       </ol>
                       <div className="proof-note"><b>{fmt(result.solver.exploredStates, 0)} estados de busca expandidos</b><p>Depois dessas expansões, o algoritmo selecionou o melhor resultado completo mantido pelo feixe segundo os critérios definidos. Só a quantidade de chapas pode ter prova matemática.</p></div>
-                      <button className="button secondary full-button" onClick={() => setActiveView("analysis")}>Ver análise completa →</button>
                     </aside>
                   </div>
 
@@ -881,52 +936,7 @@ export default function Home() {
         </section>
       )}
 
-      {activeView === "analysis" && result && resultContext && analysis && (
-        <section className="screen analysis-screen" aria-labelledby="analysis-title">
-          <div className="screen-heading">
-            <div><span className="kicker">AUDITORIA DO CÁLCULO</span><h2 id="analysis-title">Por que esta solução foi escolhida</h2><p>Prova, critérios e limites apresentados sem esconder o que é heurístico.</p></div>
-            <button className="button dark" onClick={() => setActiveView("plan")}>Voltar ao plano</button>
-          </div>
-
-          {planStale && <div className="stale-banner danger"><b>Análise vinculada ao cálculo anterior.</b><span>Os números abaixo pertencem ao snapshot {resultContext.projectName}. Recalcule os dados atuais antes de usar esta auditoria.</span><button className="button primary" onClick={() => setActiveView("input")}>Ir para entrada</button></div>}
-
-          <div className="proof-hero">
-            <div className="proof-seal"><span>{result.solver.optimalSheetCount ? "MÍNIMO" : "MELHOR"}</span><strong>{result.sheets.length}</strong><small>{result.sheets.length === 1 ? "chapa" : "chapas"}</small></div>
-            <div><span className="kicker">RESULTADO PRINCIPAL</span><h3>{result.solver.optimalSheetCount ? "Quantidade mínima de chapas comprovada" : "Melhor quantidade encontrada pela busca"}</h3><p>O limite inferior do problema é {result.lowerBound} {result.lowerBound === 1 ? "chapa" : "chapas"}. O plano produzido usa {result.sheets.length}; {result.solver.optimalSheetCount ? "como os dois valores são iguais, nenhuma disposição válida pode usar menos chapas." : "como os valores ainda diferem, o sistema não declara prova de mínimo."}</p></div>
-          </div>
-
-          <div className="analysis-grid">
-            <section className="analysis-card">
-              <span className="kicker">LIMITES MATEMÁTICOS</span><h3>O que é comprovado</h3>
-              <dl><div><dt>Limite somente por área</dt><dd>{analysis.areaLowerBound} {analysis.areaLowerBound === 1 ? "chapa" : "chapas"}</dd></div><div><dt>Limite inferior combinado</dt><dd>{result.lowerBound} {result.lowerBound === 1 ? "chapa" : "chapas"}</dd></div><div><dt>Chapas do resultado</dt><dd>{result.sheets.length}</dd></div><div><dt>Conclusão</dt><dd>{result.solver.optimalSheetCount ? "mínimo comprovado" : "sem prova de mínimo"}</dd></div></dl>
-              <p>O sistema usa o maior entre o limite por área útil e um limite por incompatibilidade entre peças que não podem compartilhar a mesma chapa, considerando as rotações permitidas.</p>
-            </section>
-
-            <section className="analysis-card">
-              <span className="kicker">BUSCA SECUNDÁRIA</span><h3>O que é otimizado</h3>
-              <dl><div><dt>Método</dt><dd>{result.solver.method}</dd></div><div><dt>Estados avaliados</dt><dd>{fmt(result.solver.exploredStates, 0)}</dd></div><div><dt>Peças giradas</dt><dd>{analysis.rotatedCount} de {result.totalPieces}</dd></div><div><dt>Validação</dt><dd>{result.solver.valid ? "aprovada" : "falhou"}</dd></div></dl>
-              <p>A busca testa cada rotação permitida, quatro cantos e dois sentidos do primeiro corte. Ela mantém os melhores estados para avançar sem explodir o tempo de cálculo.</p>
-            </section>
-          </div>
-
-          <section className="decision-card">
-            <div><span className="kicker">HIERARQUIA DA DECISÃO</span><h3>Um critério só entra depois do empate anterior</h3></div>
-            <ol><li><b>01</b><span>Menos chapas</span><small>objetivo principal</small></li><li><b>02</b><span>Mais área nas primeiras chapas</span><small>esgota encaixes antes de abrir outra</small></li><li><b>03</b><span>Menos cortes</span><small>reduz manuseio</small></li><li><b>04</b><span>Menor linha de corte</span><small>reduz a soma dos segmentos cortados</small></li><li><b>05</b><span>Regiões livres maiores</span><small>preserva sobras retangulares</small></li><li><b>06</b><span>Menos fragmentação</span><small>evita sobras pulverizadas</small></li></ol>
-          </section>
-
-          <section className="analysis-card sheet-audit">
-            <div className="data-card-head"><div><span className="kicker">DESEMPENHO POR CHAPA</span><h3>Preenchimento em ordem</h3></div><small>A taxa usa a área total comprada</small></div>
-            <div className="sheet-bars">{analysis.sheetStats.map((stat) => <div key={stat.index}><div><b>Chapa {stat.index + 1}</b><span>{fmt(stat.utilization)}% bruto · {fmt(stat.usableOccupancy)}% da área útil</span></div><div className="sheet-bar" role="progressbar" aria-label={`Aproveitamento bruto da chapa ${stat.index + 1}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stat.utilization)} aria-valuetext={`${fmt(stat.utilization)} por cento`}><i style={{ width: `${Math.min(100, stat.utilization)}%` }} /></div><small>{fmt(stat.usedArea / 10000, 2)} m² de peças</small></div>)}</div>
-          </section>
-
-          <div className="analysis-grid bottom">
-            <section className="analysis-card"><span className="kicker">APROVEITAMENTO</span><h3>{targetReached ? `Meta de ${fmt(planTarget)}% atingida` : `Por que a meta de ${fmt(planTarget)}% não foi atingida`}</h3><p>{targetReached ? `As peças ocupam ${fmt(result.efficiency)}% da área total das chapas compradas.` : result.solver.optimalSheetCount ? `O lote já usa o mínimo de chapas; apenas reposicionar as mesmas peças não muda a taxa bruta de ${fmt(result.efficiency)}%. Para chegar à meta sem outra chapa, seriam necessários pelo menos ${fmt(minimumAdditionalArea / 10000, 2)} m² de peças compatíveis nas sobras.` : `A taxa atual é ${fmt(result.efficiency)}%. Uma busca mais longa só elevará a taxa bruta se encontrar um plano com menos chapas. Combinar outro lote também pode ajudar, desde que as novas peças caibam sem aumentar a quantidade de chapas.`}</p></section>
-            <section className="analysis-card"><span className="kicker">MAIOR REGIÃO LIVRE DESTE PLANO</span><h3>{analysis.largestOffcut ? `${fmt(analysis.largestOffcut.w, 2)} × ${fmt(analysis.largestOffcut.h, 2)} cm` : "Nenhuma região registrada"}</h3><p>{analysis.largestOffcut ? `Retângulo livre na chapa ${analysis.largestOffcut.sheetIndex + 1}, origem X ${fmt(analysis.largestOffcut.x, 2)} cm e Y ${fmt(analysis.largestOffcut.y, 2)} cm, com ${fmt(analysis.largestOffcut.area / 10000, 2)} m².` : "Nenhuma região livre retangular foi registrada após os cortes."}</p></section>
-          </div>
-
-          <div className="method-disclaimer"><b>Limite da afirmação</b><p>Quando o resultado alcança o limite inferior, o número de chapas é matematicamente mínimo. Depois de expandir {fmt(result.solver.exploredStates, 0)} estados parciais, a busca em feixe selecionou o melhor resultado completo que manteve segundo os critérios definidos. Sequência, metragem e formato das sobras não são apresentados como ótimo global comprovado.</p></div>
-        </section>
-      )}
+      {/* A tela de Análise foi removida */}
     </main>
   );
 }

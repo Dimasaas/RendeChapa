@@ -1,0 +1,105 @@
+{
+	email {$ACME_EMAIL}
+	admin 127.0.0.1:2019
+	servers {
+		protocols h1 h2 h3
+	}
+}
+
+(engrena_common) {
+	encode zstd gzip
+	request_body {
+		max_size 21MB
+	}
+	header {
+		-Server
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(self), payment=(self)"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-site"
+	}
+	log {
+		output stdout
+		format filter {
+			request>uri query {
+				replace token REDACTED
+				replace code REDACTED
+				replace state REDACTED
+				hash data.id
+			}
+			request>remote_ip ip_mask 16 32
+			request>client_ip ip_mask 16 32
+			wrap json
+		}
+	}
+}
+
+engrena.online {
+	import engrena_common
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	import /etc/caddy/upstreams/production-upstream.caddy
+}
+
+www.engrena.online {
+	redir https://engrena.online{uri} permanent
+}
+
+media.engrena.online {
+	header {
+		-Server
+		X-Content-Type-Options "nosniff"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		defer
+	}
+	@listing {
+		path /listing/*
+		file {
+			root /srv/media/public
+		}
+	}
+	handle @listing {
+		header {
+			-Server
+			Cache-Control "public, max-age=31536000, immutable"
+			defer
+		}
+		root * /srv/media/public
+		file_server
+	}
+	handle {
+		header {
+			-Server
+			Cache-Control "no-store"
+			defer
+		}
+		respond "Arquivo não encontrado" 404
+	}
+}
+
+staging.engrena.online {
+	import engrena_common
+	header X-Robots-Tag "noindex, nofollow, noarchive"
+	# Mercado Pago must reach the signed webhook during sandbox tests. Every
+	# other staging route remains behind Basic Auth.
+	@stagingProtected {
+		not path /api/webhooks/mercado-pago
+	}
+	basic_auth @stagingProtected {
+		{$STAGING_BASIC_AUTH_USER} {$STAGING_BASIC_AUTH_HASH}
+	}
+	import /etc/caddy/upstreams/staging-upstream.caddy
+}
+
+# RendeChapa is an independent Docker project on the shared edge network.
+# This adds only its hostname; existing Engrena host routes stay unchanged.
+rendechapa.com.br {
+	import engrena_common
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	reverse_proxy rendechapa-web-1:3000
+}
+
+www.rendechapa.com.br {
+	redir https://rendechapa.com.br{uri} permanent
+}
