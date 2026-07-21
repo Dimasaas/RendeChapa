@@ -372,11 +372,11 @@ export default function Home() {
   const handleStrategyChange = (newStrategy: CutStrategy) => {
     setStrategy(newStrategy);
     if (result) {
-      calculate(newStrategy);
+      calculate(newStrategy, true);
     }
   };
 
-  const calculate = async (forcedStrategy?: CutStrategy) => {
+  const calculate = async (forcedStrategy?: CutStrategy, skipViewTransition = false) => {
     setError("");
     const usableWidth = boardWidth - trim * 2;
     const usableHeight = boardHeight - trim * 2;
@@ -444,8 +444,10 @@ export default function Home() {
     setResultContext({ ...context, signature: requestSignature, generatedAt: new Date().toISOString() });
     setActiveSheetIndex(0);
     setSelectedCutOrder(null);
-    setActiveView("plan");
-    window.setTimeout(() => resultTitleRef.current?.focus(), 40);
+    if (!skipViewTransition) {
+      setActiveView("plan");
+      window.setTimeout(() => resultTitleRef.current?.focus(), 40);
+    }
   };
 
   const exportParts = () => {
