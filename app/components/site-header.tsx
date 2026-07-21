@@ -23,14 +23,16 @@ export default function SiteHeader({ user, compact = false }: { user?: AppUser |
       <div className="site-header-actions">
         {user ? (
           <>
-            {user.role === "superadmin" && <Link className="site-link" href="/admin">Superadmin</Link>}
-            <Link className="site-link" href="/painel">Minha conta</Link>
-            <Link className="site-button small" href={hasActiveAccess(user) ? "/ferramenta" : "/assinar"}>{hasActiveAccess(user) ? "Abrir ferramenta" : "Contratar acesso"}</Link>
+            {user.role === "superadmin" && <Link className="site-link hide-on-mobile" href="/admin">Superadmin</Link>}
+            <Link className="site-link hide-on-mobile" href="/painel">Minha conta</Link>
+            <Link className="site-button small hide-on-mobile" href={hasActiveAccess(user) ? "/ferramenta" : "/assinar"}>{hasActiveAccess(user) ? "Abrir ferramenta" : "Contratar acesso"}</Link>
+            <Link className="site-link show-on-mobile-inline" href="/painel">Minha conta</Link>
           </>
         ) : (
           <>
-            <Link className="site-link" href="/entrar">Entrar</Link>
-            <Link className="site-button small" href="/criar-conta">Criar conta</Link>
+            <Link className="site-link hide-on-mobile" href="/entrar">Entrar</Link>
+            <Link className="site-button small hide-on-mobile" href="/criar-conta">Criar conta</Link>
+            <Link className="site-link show-on-mobile-inline" href="/entrar">Login / Registro</Link>
           </>
         )}
       </div>
