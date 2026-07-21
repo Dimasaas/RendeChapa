@@ -18,7 +18,10 @@ export default async function DashboardPage() {
       {nearExpiry && <section className="expiry-banner"><div><b>Seu acesso termina em {remainingDays} dia(s).</b><span>Renove agora e os novos 30 dias serão somados ao período atual.</span></div><Link className="site-button" href="/assinar">Renovar acesso</Link></section>}
       <section className="account-welcome enterprise-welcome">
         <div><span className="marketing-kicker">VISÃO GERAL</span><h1>Olá, {user.name.split(" ")[0]}.</h1><p>Acompanhe seu acesso e abra o ambiente técnico de planejamento.</p></div>
-        {accessActive ? <Link className="site-button large" href="/ferramenta">Abrir otimizador <span>→</span></Link> : <Link className="site-button large" href="/assinar">Liberar 30 dias · R$ 49,90</Link>}
+        <div className="welcome-actions" style={{ display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "center" }}>
+          {accessActive ? <Link className="site-button large" href="/ferramenta">Abrir otimizador <span>→</span></Link> : <Link className="site-button large" href="/assinar">Liberar 30 dias · R$ 49,90</Link>}
+          <a className="site-button ghost large" href="#conta">Ver conta</a>
+        </div>
       </section>
 
       <section className="dashboard-access-card">
@@ -29,7 +32,7 @@ export default async function DashboardPage() {
 
       <section className="account-grid enterprise-account-grid">
         <article className="account-primary-card"><span className="card-number">01</span><div><h2>Planejamento técnico</h2><p>Cadastre chapas e peças, configure a rotação e gere a sequência de produção.</p>{accessActive ? <Link className="inline-cta" href="/ferramenta">Abrir ferramenta →</Link> : <Link className="inline-cta" href="/assinar">Conhecer o acesso →</Link>}</div></article>
-        <article className="account-info-card"><span>CONTA</span><h3>{user.name}</h3><p>{user.email}</p><dl><div><dt>Situação da conta</dt><dd>Ativa</dd></div><div><dt>Acesso comercial</dt><dd>{accessActive ? "Vigente" : "Inativo"}</dd></div><div><dt>Perfil</dt><dd>{user.role === "superadmin" ? "Superadmin" : user.role === "admin" ? "Administrador" : user.role === "subscriber" ? "Assinante" : "Usuário"}</dd></div><div><dt>Membro desde</dt><dd>{new Intl.DateTimeFormat("pt-BR").format(user.createdAt)}</dd></div></dl>{user.role === "superadmin" && <Link className="site-button ghost full" href="/admin">Abrir painel superadmin</Link>}<LogoutButton /></article>
+        <article className="account-info-card" id="conta"><span>CONTA</span><h3>{user.name}</h3><p>{user.email}</p><dl><div><dt>Situação da conta</dt><dd>Ativa</dd></div><div><dt>Acesso comercial</dt><dd>{accessActive ? "Vigente" : "Inativo"}</dd></div><div><dt>Perfil</dt><dd>{user.role === "superadmin" ? "Superadmin" : user.role === "admin" ? "Administrador" : user.role === "subscriber" ? "Assinante" : "Usuário"}</dd></div><div><dt>Membro desde</dt><dd>{new Intl.DateTimeFormat("pt-BR").format(user.createdAt)}</dd></div></dl>{user.role === "superadmin" && <Link className="site-button ghost full" href="/admin">Abrir painel superadmin</Link>}<LogoutButton /></article>
       </section>
     </main>
   </div>;

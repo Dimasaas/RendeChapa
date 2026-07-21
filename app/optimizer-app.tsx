@@ -732,7 +732,7 @@ export default function Home() {
           <button aria-current={activeView === "input" ? "page" : undefined} className={activeView === "input" ? "active" : ""} onClick={() => setActiveView("input")}><span>01</span> Entrada</button>
           <button aria-current={activeView === "plan" ? "page" : undefined} className={activeView === "plan" ? "active" : ""} onClick={() => setActiveView("plan")}><span>02</span> Plano</button>
         </nav>
-        <div className="local-status"><i /> <Link href="/painel">Minha conta</Link></div>
+        <div className="local-status"><i /> <Link href="/painel">Ver painel</Link></div>
       </header>
 
       <section className="project-bar" aria-label="Identificação do projeto">
