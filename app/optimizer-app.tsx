@@ -767,7 +767,7 @@ export default function Home() {
         <section className="screen input-screen" aria-labelledby="input-title">
           <div className="screen-heading">
             <div><span className="kicker">ENTRADA DE PRODUÇÃO</span><h2 id="input-title">Defina chapa, máquina e peças</h2><p>As medidas desta tela formam a fonte do próximo cálculo.</p></div>
-            <button className="button primary large" type="button" onClick={calculate} disabled={isOptimizing}>{isOptimizing ? "Calculando…" : "Gerar plano técnico"}<b aria-hidden="true">→</b></button>
+            <button className="button primary large" type="button" onClick={() => calculate()} disabled={isOptimizing}>{isOptimizing ? "Calculando…" : "Gerar plano técnico"}<b aria-hidden="true">→</b></button>
           </div>
 
           {planStale && <div className="stale-banner"><b>O plano salvo está desatualizado.</b><span>Você alterou dados do projeto. O desenho anterior continua fiel ao snapshot antigo, mas exportação e impressão ficam bloqueadas até recalcular.</span></div>}
@@ -841,7 +841,7 @@ export default function Home() {
                 </div>
               ))}
             </div>
-            <div className="parts-footer"><p>O motor preenche a chapa atual antes de abrir a próxima e só gira peças marcadas como livres.</p><button className="button primary" type="button" onClick={calculate} disabled={isOptimizing}>{isOptimizing ? "Calculando…" : "Otimizar e gerar plano"}<b aria-hidden="true">→</b></button></div>
+            <div className="parts-footer"><p>O motor preenche a chapa atual antes de abrir a próxima e só gira peças marcadas como livres.</p><button className="button primary" type="button" onClick={() => calculate()} disabled={isOptimizing}>{isOptimizing ? "Calculando…" : "Otimizar e gerar plano"}<b aria-hidden="true">→</b></button></div>
           </section>
         </section>
       )}
