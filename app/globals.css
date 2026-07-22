@@ -127,6 +127,54 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
   outline-offset: 2px;
 }
 
+.preset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.chip-button {
+  padding: 5px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: var(--surface-soft);
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 680;
+  transition: all .14s ease;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.chip-button:hover {
+  border-color: var(--forest);
+  color: var(--forest);
+  background: var(--forest-pale);
+}
+.chip-button.active {
+  border-color: var(--forest);
+  background: var(--forest);
+  color: #ffffff;
+}
+
+.empty-parts-notice {
+  padding: 36px 20px;
+  text-align: center;
+  border: 2px dashed var(--line-strong);
+  border-radius: 10px;
+  margin: 14px;
+  background: var(--surface-soft);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.empty-parts-notice p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
 .app-shell { min-height: 100vh; }
 .app-header {
   position: sticky;

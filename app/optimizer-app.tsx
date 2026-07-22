@@ -27,10 +27,32 @@ type AppView = "input" | "plan";
 const STORAGE_KEY = "rendechapa-projetos-v1";
 const LEGACY_STORAGE_KEYS = ["riscou-projetos-v1", "plano-corte-projetos-v1"];
 const PALETTE = ["#efb45f", "#79b9a7", "#83a0d1", "#d28b80", "#a38dcb", "#a9ba70"];
-const DEFAULT_PIECES: PieceRow[] = [
-  { id: 1, name: "Peça 35 × 70", width: 35, height: 70, qty: 4, color: PALETTE[0], rotation: "free" },
-  { id: 2, name: "Peça 70 × 65", width: 70, height: 65, qty: 7, color: PALETTE[1], rotation: "free" },
-  { id: 3, name: "Peça 100 × 45", width: 100, height: 45, qty: 6, color: PALETTE[2], rotation: "free" },
+const DEFAULT_PIECES: PieceRow[] = [];
+
+const MDF_PRESETS = [
+  { label: "0,6 mm", value: "MDF 0,6 mm" },
+  { label: "1,5 mm", value: "MDF 1.5 mm" },
+  { label: "18 mm", value: "MDF 18 mm" },
+  { label: "20 mm", value: "MDF 20 mm" },
+];
+
+const BOARD_PRESETS = [
+  { label: "275 × 185 cm", w: 275, h: 185 },
+  { label: "185 × 275 cm", w: 185, h: 275 },
+  { label: "244 × 122 cm", w: 244, h: 122 },
+  { label: "275 × 183 cm", w: 275, h: 183 },
+];
+
+const KERF_PRESETS = [
+  { label: "0,3 cm (3 mm)", value: 0.3 },
+  { label: "0,6 cm (6 mm)", value: 0.6 },
+  { label: "0,9 cm (9 mm)", value: 0.9 },
+];
+
+const CUT_UTILIZATION_PRESETS = [
+  { label: "35%", value: 35, desc: "Aproveitamento mínimo (35%)" },
+  { label: "50%", value: 50, desc: "Aproveitamento moderado (50%)" },
+  { label: "100%", value: 100, desc: "Aproveitamento máximo (100%)" },
 ];
 
 const STRATEGIES = [
@@ -134,21 +156,21 @@ function kerfDirection(cut: CutLine) {
 }
 
 export default function Home() {
-  const [projectName, setProjectName] = useState("Cozinha — orçamento inicial");
+  const [projectName, setProjectName] = useState("Novo Projeto");
   const [clientName, setClientName] = useState("");
   const [material, setMaterial] = useState("MDF 18 mm");
   const [boardWidth, setBoardWidth] = useState(275);
   const [boardHeight, setBoardHeight] = useState(185);
   const [kerf, setKerf] = useState(0.3);
   const [trim, setTrim] = useState(0);
-  const [utilizationTarget, setUtilizationTarget] = useState(80);
+  const [utilizationTarget, setUtilizationTarget] = useState(100);
   const [strategy, setStrategy] = useState<CutStrategy>("equilibrada");
   const [sheetPrice, setSheetPrice] = useState(0);
   const [cutPrice, setCutPrice] = useState(0);
   const [rows, setRows] = useState<PieceRow[]>(DEFAULT_PIECES);
   const [result, setResult] = useState<OptimizationResult | null>(null);
   const [resultContext, setResultContext] = useState<ResultContext | null>(null);
-  const [activeView, setActiveView] = useState<AppView>("plan");
+  const [activeView, setActiveView] = useState<AppView>("input");
   const [activeSheetIndex, setActiveSheetIndex] = useState(0);
   const [selectedCutOrder, setSelectedCutOrder] = useState<number | null>(null);
   const [isOptimizing, setIsOptimizing] = useState(true);
@@ -200,30 +222,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    const runId = ++optimizationRunRef.current;
-    const initialSnapshot: ProjectSnapshot = {
-      projectName: "Cozinha — orçamento inicial", clientName: "", material: "MDF 18 mm",
-      boardWidth: 275, boardHeight: 185, kerf: 0.3, trim: 0, utilizationTarget: 80,
-      strategy: "equilibrada", sheetPrice: 0, cutPrice: 0, rows: DEFAULT_PIECES,
-    };
-    const signature = projectSignature(initialSnapshot);
-    let active = true;
-    optimizeInWorker(DEFAULT_PIECES, 275, 185, 0.3, 0, "equilibrada").then((nextResult) => {
-      if (!active || runId !== optimizationRunRef.current) return;
-      if (nextResult.solver.valid) {
-        setResult(nextResult);
-        setResultContext({ ...initialSnapshot, signature, generatedAt: new Date().toISOString() });
-        setSelectedCutOrder(null);
-      } else {
-        setError("Não foi possível validar o plano inicial.");
-      }
-      setIsOptimizing(false);
-    }).catch((requestError) => {
-      if (!active || runId !== optimizationRunRef.current) return;
-      setError(requestError instanceof Error ? requestError.message : "Não foi possível calcular o plano inicial.");
-      setIsOptimizing(false);
-    });
-    return () => { active = false; };
+    setIsOptimizing(false);
   }, []);
 
   const totalRequested = rows.reduce((sum, row) => sum + Math.max(0, Math.floor(row.qty || 0)), 0);
@@ -273,6 +272,27 @@ export default function Home() {
       color: PALETTE[(id - 1) % PALETTE.length],
       rotation: "free",
     }]);
+  };
+
+  const newProject = () => {
+    setProjectName("Novo Projeto");
+    setClientName("");
+    setMaterial("MDF 18 mm");
+    setBoardWidth(275);
+    setBoardHeight(185);
+    setKerf(0.3);
+    setTrim(0);
+    setUtilizationTarget(100);
+    setStrategy("equilibrada");
+    setSheetPrice(0);
+    setCutPrice(0);
+    setRows([]);
+    setResult(null);
+    setResultContext(null);
+    setActiveProjectId(null);
+    setActiveView("input");
+    setError("");
+    flash("Novo projeto criado (zerado).");
   };
 
   const saveProject = () => {
@@ -748,6 +768,7 @@ export default function Home() {
         <label className="project-name-field"><span>Projeto</span><input value={projectName} onChange={(event) => setProjectName(event.target.value)} /></label>
         <label><span>Cliente</span><input placeholder="Nome do cliente" value={clientName} onChange={(event) => setClientName(event.target.value)} /></label>
         <div className="project-actions">
+          <button className="button primary" type="button" onClick={newProject}>+ Novo Projeto</button>
           <button className="button secondary" type="button" onClick={saveProject}>Salvar</button>
           <select aria-label="Abrir projeto salvo" value={activeProjectId ?? ""} onChange={(event) => loadProject(event.target.value)}>
             <option value="">Abrir salvo…</option>
@@ -776,14 +797,82 @@ export default function Home() {
           <div className="input-grid">
             <section className="form-card" aria-labelledby="stock-title">
               <div className="card-heading"><span className="card-number">01</span><div><h3 id="stock-title">Chapa e máquina</h3><p>Medidas em centímetros</p></div></div>
-              <label className="field full"><span>Material / espessura</span><input value={material} onChange={(event) => setMaterial(event.target.value)} /></label>
+              
+              <label className="field full">
+                <span>Material / espessura</span>
+                <input value={material} onChange={(event) => setMaterial(event.target.value)} placeholder="Ex.: MDF 18 mm" />
+                <div className="preset-chips" aria-label="Opções de MDF">
+                  {MDF_PRESETS.map((mdf) => (
+                    <button
+                      key={mdf.label}
+                      type="button"
+                      className={`chip-button ${material === mdf.value ? "active" : ""}`}
+                      onClick={() => setMaterial(mdf.value)}
+                    >
+                      {mdf.label}
+                    </button>
+                  ))}
+                </div>
+              </label>
+
+              <div className="field full" style={{ marginBottom: "12px" }}>
+                <span>Mais opções para chapa</span>
+                <div className="preset-chips" aria-label="Opções de dimensões de chapa">
+                  {BOARD_PRESETS.map((bp) => (
+                    <button
+                      key={bp.label}
+                      type="button"
+                      className={`chip-button ${boardWidth === bp.w && boardHeight === bp.h ? "active" : ""}`}
+                      onClick={() => {
+                        setBoardWidth(bp.w);
+                        setBoardHeight(bp.h);
+                      }}
+                    >
+                      {bp.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="field-row">
                 <label className="field"><span>Comprimento da chapa</span><div className="unit-input"><input type="number" min="1" step="0.1" value={boardWidth} onChange={(event) => setBoardWidth(Number(event.target.value))} /><em>cm</em></div></label>
                 <label className="field"><span>Largura da chapa</span><div className="unit-input"><input type="number" min="1" step="0.1" value={boardHeight} onChange={(event) => setBoardHeight(Number(event.target.value))} /><em>cm</em></div></label>
               </div>
+
               <div className="field-row">
-                <label className="field"><span>Espessura da serra</span><div className="unit-input"><input type="number" min="0" step="0.01" value={kerf} onChange={(event) => setKerf(Number(event.target.value))} /><em>cm</em></div><small>Ex.: 0,3 cm = 3 mm</small></label>
+                <label className="field">
+                  <span>Espessura da serra</span>
+                  <div className="unit-input"><input type="number" min="0" step="0.01" value={kerf} onChange={(event) => setKerf(Number(event.target.value))} /><em>cm</em></div>
+                  <div className="preset-chips" aria-label="Opções de serra">
+                    {KERF_PRESETS.map((kp) => (
+                      <button
+                        key={kp.label}
+                        type="button"
+                        className={`chip-button ${kerf === kp.value ? "active" : ""}`}
+                        onClick={() => setKerf(kp.value)}
+                      >
+                        {kp.label}
+                      </button>
+                    ))}
+                  </div>
+                </label>
                 <label className="field"><span>Refilo por borda</span><div className="unit-input"><input type="number" min="0" step="0.1" value={trim} onChange={(event) => setTrim(Number(event.target.value))} /><em>cm</em></div><small>Aplicado nos quatro lados</small></label>
+              </div>
+
+              <div className="field full" style={{ marginTop: "14px" }}>
+                <span>Corte / Aproveitamento da chapa</span>
+                <div className="preset-chips" aria-label="Opções de corte da chapa">
+                  {CUT_UTILIZATION_PRESETS.map((cup) => (
+                    <button
+                      key={cup.label}
+                      type="button"
+                      className={`chip-button ${utilizationTarget === cup.value ? "active" : ""}`}
+                      onClick={() => setUtilizationTarget(cup.value)}
+                    >
+                      {cup.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </section>
 
@@ -829,17 +918,24 @@ export default function Home() {
             </div>
             <div className="parts-table" aria-label="Lista de peças">
               <div className="parts-table-head"><span>Cód.</span><span>Identificação</span><span>Comprimento</span><span>Largura</span><span>Qtd.</span><span>Rotação / veio</span><span /></div>
-              {rows.map((row, index) => (
-                <div className="part-row" key={row.id}>
-                  <span className="part-code" style={{ backgroundColor: row.color }}>{alphaLabel(index + 1)}</span>
-                  <input aria-label={`Nome da peça ${index + 1}`} value={row.name} onChange={(event) => updateRow(row.id, "name", event.target.value)} />
-                  <label><span>Comprimento</span><div className="compact-unit"><input aria-label={`Comprimento de ${row.name}`} type="number" min="0.1" step="0.1" value={row.width} onChange={(event) => updateRow(row.id, "width", Number(event.target.value))} /><em>cm</em></div></label>
-                  <label><span>Largura</span><div className="compact-unit"><input aria-label={`Largura de ${row.name}`} type="number" min="0.1" step="0.1" value={row.height} onChange={(event) => updateRow(row.id, "height", Number(event.target.value))} /><em>cm</em></div></label>
-                  <label><span>Quantidade</span><input aria-label={`Quantidade de ${row.name}`} type="number" min="1" step="1" value={row.qty} onChange={(event) => updateRow(row.id, "qty", Number(event.target.value))} /></label>
-                  <label><span>Rotação / veio</span><select aria-label={`Rotação de ${row.name}`} value={row.rotation} onChange={(event) => updateRow(row.id, "rotation", event.target.value)}><option value="free">Livre — pode girar</option><option value="locked">Fixa — respeitar veio</option></select></label>
-                  <button className="remove-button" type="button" aria-label={`Remover ${row.name}`} onClick={() => setRows((current) => current.filter((item) => item.id !== row.id))}>×</button>
+              {rows.length === 0 ? (
+                <div className="empty-parts-notice">
+                  <p>Nenhuma peça adicionada ainda neste projeto.</p>
+                  <button className="button primary" type="button" onClick={addRow}>+ Adicionar primeira peça</button>
                 </div>
-              ))}
+              ) : (
+                rows.map((row, index) => (
+                  <div className="part-row" key={row.id}>
+                    <span className="part-code" style={{ backgroundColor: row.color }}>{alphaLabel(index + 1)}</span>
+                    <input aria-label={`Nome da peça ${index + 1}`} value={row.name} onChange={(event) => updateRow(row.id, "name", event.target.value)} />
+                    <label><span>Comprimento</span><div className="compact-unit"><input aria-label={`Comprimento de ${row.name}`} type="number" min="0.1" step="0.1" value={row.width} onChange={(event) => updateRow(row.id, "width", Number(event.target.value))} /><em>cm</em></div></label>
+                    <label><span>Largura</span><div className="compact-unit"><input aria-label={`Largura de ${row.name}`} type="number" min="0.1" step="0.1" value={row.height} onChange={(event) => updateRow(row.id, "height", Number(event.target.value))} /><em>cm</em></div></label>
+                    <label><span>Quantidade</span><input aria-label={`Quantidade de ${row.name}`} type="number" min="1" step="1" value={row.qty} onChange={(event) => updateRow(row.id, "qty", Number(event.target.value))} /></label>
+                    <label><span>Rotação / veio</span><select aria-label={`Rotação de ${row.name}`} value={row.rotation} onChange={(event) => updateRow(row.id, "rotation", event.target.value)}><option value="free">Livre — pode girar</option><option value="locked">Fixa — respeitar veio</option></select></label>
+                    <button className="remove-button" type="button" aria-label={`Remover ${row.name}`} onClick={() => setRows((current) => current.filter((item) => item.id !== row.id))}>×</button>
+                  </div>
+                ))
+              )}
             </div>
             <div className="parts-footer"><p>O motor preenche a chapa atual antes de abrir a próxima e só gira peças marcadas como livres.</p><button className="button primary" type="button" onClick={() => calculate()} disabled={isOptimizing}>{isOptimizing ? "Calculando…" : "Otimizar e gerar plano"}<b aria-hidden="true">→</b></button></div>
           </section>
