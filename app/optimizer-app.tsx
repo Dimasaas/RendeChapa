@@ -30,8 +30,8 @@ const PALETTE = ["#efb45f", "#79b9a7", "#83a0d1", "#d28b80", "#a38dcb", "#a9ba70
 const DEFAULT_PIECES: PieceRow[] = [];
 
 const MDF_PRESETS = [
-  { label: "0,6 mm", value: "MDF 0,6 mm" },
-  { label: "1,5 mm", value: "MDF 1.5 mm" },
+  { label: "6 mm", value: "MDF 6 mm" },
+  { label: "15 mm", value: "MDF 15 mm" },
   { label: "18 mm", value: "MDF 18 mm" },
   { label: "20 mm", value: "MDF 20 mm" },
 ];
@@ -47,12 +47,6 @@ const KERF_PRESETS = [
   { label: "0,3 cm (3 mm)", value: 0.3 },
   { label: "0,6 cm (6 mm)", value: 0.6 },
   { label: "0,9 cm (9 mm)", value: 0.9 },
-];
-
-const CUT_UTILIZATION_PRESETS = [
-  { label: "35%", value: 35, desc: "Aproveitamento mínimo (35%)" },
-  { label: "50%", value: 50, desc: "Aproveitamento moderado (50%)" },
-  { label: "100%", value: 100, desc: "Aproveitamento máximo (100%)" },
 ];
 
 const STRATEGIES = [
@@ -163,7 +157,7 @@ export default function Home() {
   const [boardHeight, setBoardHeight] = useState(185);
   const [kerf, setKerf] = useState(0.3);
   const [trim, setTrim] = useState(0);
-  const [utilizationTarget, setUtilizationTarget] = useState(100);
+  const [utilizationTarget, setUtilizationTarget] = useState(80);
   const [strategy, setStrategy] = useState<CutStrategy>("equilibrada");
   const [sheetPrice, setSheetPrice] = useState(0);
   const [cutPrice, setCutPrice] = useState(0);
@@ -173,7 +167,7 @@ export default function Home() {
   const [activeView, setActiveView] = useState<AppView>("input");
   const [activeSheetIndex, setActiveSheetIndex] = useState(0);
   const [selectedCutOrder, setSelectedCutOrder] = useState<number | null>(null);
-  const [isOptimizing, setIsOptimizing] = useState(true);
+  const [isOptimizing, setIsOptimizing] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [savedProjects, setSavedProjects] = useState<SavedProject[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
@@ -219,10 +213,6 @@ export default function Home() {
       } catch { setSavedProjects([]); }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    setIsOptimizing(false);
   }, []);
 
   const totalRequested = rows.reduce((sum, row) => sum + Math.max(0, Math.floor(row.qty || 0)), 0);
@@ -275,6 +265,11 @@ export default function Home() {
   };
 
   const newProject = () => {
+    const hasProjectData = rows.length > 0
+      || Boolean(result)
+      || projectName.trim() !== "Novo Projeto"
+      || Boolean(clientName.trim());
+    if (hasProjectData && !window.confirm("Iniciar um novo projeto? Alterações não salvas no projeto atual serão descartadas.")) return;
     setProjectName("Novo Projeto");
     setClientName("");
     setMaterial("MDF 18 mm");
@@ -282,7 +277,7 @@ export default function Home() {
     setBoardHeight(185);
     setKerf(0.3);
     setTrim(0);
-    setUtilizationTarget(100);
+    setUtilizationTarget(80);
     setStrategy("equilibrada");
     setSheetPrice(0);
     setCutPrice(0);
@@ -797,7 +792,6 @@ export default function Home() {
           <div className="input-grid">
             <section className="form-card" aria-labelledby="stock-title">
               <div className="card-heading"><span className="card-number">01</span><div><h3 id="stock-title">Chapa e máquina</h3><p>Medidas em centímetros</p></div></div>
-              
               <label className="field full">
                 <span>Material / espessura</span>
                 <input value={material} onChange={(event) => setMaterial(event.target.value)} placeholder="Ex.: MDF 18 mm" />
@@ -857,22 +851,6 @@ export default function Home() {
                   </div>
                 </label>
                 <label className="field"><span>Refilo por borda</span><div className="unit-input"><input type="number" min="0" step="0.1" value={trim} onChange={(event) => setTrim(Number(event.target.value))} /><em>cm</em></div><small>Aplicado nos quatro lados</small></label>
-              </div>
-
-              <div className="field full" style={{ marginTop: "14px" }}>
-                <span>Corte / Aproveitamento da chapa</span>
-                <div className="preset-chips" aria-label="Opções de corte da chapa">
-                  {CUT_UTILIZATION_PRESETS.map((cup) => (
-                    <button
-                      key={cup.label}
-                      type="button"
-                      className={`chip-button ${utilizationTarget === cup.value ? "active" : ""}`}
-                      onClick={() => setUtilizationTarget(cup.value)}
-                    >
-                      {cup.label}
-                    </button>
-                  ))}
-                </div>
               </div>
             </section>
 

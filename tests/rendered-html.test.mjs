@@ -45,6 +45,15 @@ test("production UI keeps the precision and stale-result safeguards", async () =
   assert.match(optimizer, /localBladeOffset/);
 });
 
+test("new projects start empty with safe, functional presets", async () => {
+  const page = await readFile(new URL("../app/optimizer-app.tsx", import.meta.url), "utf8");
+  assert.match(page, /const DEFAULT_PIECES: PieceRow\[\] = \[\]/);
+  assert.match(page, /\{ label: "6 mm", value: "MDF 6 mm" \}/);
+  assert.match(page, /\{ label: "15 mm", value: "MDF 15 mm" \}/);
+  assert.match(page, /window\.confirm\("Iniciar um novo projeto\?/);
+  assert.doesNotMatch(page, /CUT_UTILIZATION_PRESETS/);
+});
+
 test("successful registration redirects to login with activation guidance", async () => {
   const [form, loginPage] = await Promise.all([
     readFile(new URL("../app/components/auth-form.tsx", import.meta.url), "utf8"),
